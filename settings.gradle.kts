@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             content {
@@ -24,3 +25,15 @@ dependencyResolutionManagement {
 
 rootProject.name = "FileWise"
 include(":app")
+
+// Core modules
+include(":core:common")
+include(":core:model")
+include(":core:domain")
+include(":core:designsystem")
+include(":core:data")
+
+// Feature modules
+include(":feature:recent")
+include(":feature:viewer")
+include(":feature:settings")
