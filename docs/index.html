@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FileWise - Offline JSON & Text Viewer for Android</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --surface-color: #1e293b;
+            --border-color: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-color: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.12);
+            --success-color: #34d399;
+        }
+        @media (prefers-color-scheme: light) {
+            :root {
+                --bg-color: #f8fafc;
+                --surface-color: #ffffff;
+                --border-color: #e2e8f0;
+                --text-primary: #0f172a;
+                --text-secondary: #64748b;
+                --accent-color: #0284c7;
+                --accent-glow: rgba(2, 132, 199, 0.08);
+                --success-color: #059669;
+            }
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            line-height: 1.6;
+            padding: 32px 16px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        .badge {
+            display: inline-block;
+            background: var(--accent-glow);
+            color: var(--accent-color);
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            border: 1px solid var(--accent-color);
+        }
+        h1 {
+            font-size: 32px;
+            margin-bottom: 12px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .tagline {
+            color: var(--text-secondary);
+            font-size: 17px;
+            max-width: 580px;
+            margin: 0 auto 24px;
+        }
+        .links-bar {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            margin-bottom: 40px;
+        }
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+        .btn-primary {
+            background-color: var(--accent-color);
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            opacity: 0.9;
+        }
+        .btn-secondary {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+        }
+        .btn-secondary:hover {
+            border-color: var(--accent-color);
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+            margin-bottom: 36px;
+        }
+        .card {
+            background-color: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .card h3 {
+            font-size: 16px;
+            margin-bottom: 8px;
+            color: var(--accent-color);
+        }
+        .card p {
+            font-size: 14px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+        .highlight-box {
+            background: var(--accent-glow);
+            border: 1px solid var(--accent-color);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 36px;
+        }
+        .highlight-box h2 {
+            font-size: 18px;
+            margin-bottom: 8px;
+        }
+        .highlight-box p {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        footer {
+            text-align: center;
+            padding-top: 24px;
+            border-top: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+        footer a {
+            color: var(--accent-color);
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <span class="badge">100% Offline • Zero Permissions</span>
+            <h1>FileWise</h1>
+            <p class="tagline">Lightweight, instant JSON and text file viewer for Android. Built with Jetpack Compose and Kotlin Coroutines.</p>
+            <div class="links-bar">
+                <a href="https://github.com/LiangLliu/FileWise" class="btn btn-primary" target="_blank" rel="noopener">GitHub Repository</a>
+                <a href="privacy-policy.html" class="btn btn-secondary">Privacy Policy</a>
+            </div>
+        </header>
+
+        <div class="highlight-box">
+            <h2>🛡️ Built for Privacy & Performance</h2>
+            <p>FileWise physically removes the <code>INTERNET</code> permission in its Android Manifest. All file parsing, syntax highlighting, and formatting execute on your device CPU. No data collection, telemetry, or remote connections.</p>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3>🌳 JSON Tree & Text</h3>
+                <p>Interactive tree expansion, 512-level recursion fuse, two-way format/minify, syntax error line locator, and SoA memory-efficient storage.</p>
+            </div>
+            <div class="card">
+                <h3>📜 Large Files & Logs</h3>
+                <p>Sparse line index window reader streaming 50MB+ log files with minimal memory footprint, background search, and multiple encodings.</p>
+            </div>
+            <div class="card">
+                <h3>📊 CSV Table & Markdown</h3>
+                <p>View tabular CSV/TSV data with sticky headers, and render formatted Markdown preview alongside plain text editing.</p>
+            </div>
+            <div class="card">
+                <h3>🔒 Security Scanner</h3>
+                <p>Pre-execution check flags high-risk executables (ELF, DEX, APK, PE) and malicious scripts, offering safe isolated Hex inspection.</p>
+            </div>
+            <div class="card">
+                <h3>🖼️ Image & Hex Views</h3>
+                <p>Memory-safe downsampled image viewer with pinch-to-zoom, and 4KB-paged hexadecimal view for unknown binaries.</p>
+            </div>
+            <div class="card">
+                <h3>✏️ Edit & Save As</h3>
+                <p>In-place editing within memory safety caps and Storage Access Framework (SAF) Save As export for read-only or clipboard files.</p>
+            </div>
+        </div>
+
+        <footer>
+            <p>Released under the <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a> • View <a href="privacy-policy.html">Privacy Policy</a></p>
+        </footer>
+    </div>
+</body>
+</html>

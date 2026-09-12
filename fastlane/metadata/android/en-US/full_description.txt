@@ -1,0 +1,26 @@
+FileWise is a fast, 100% offline JSON viewer, editor, log viewer, and text file tool for Android.
+
+<b>Instant JSON Understanding & Editing</b>
+• Collapsible interactive tree view for JSON of any depth
+• Syntax coloring for keys, strings, numbers, booleans, and nulls
+• Pretty-print (format) or minify in one tap
+• Built-in full-text edit mode with safe in-place saving
+• Invalid JSON errors located to exact line and column with instant jump
+
+<b>Built for Huge Files & Smooth Performance</b>
+• Streaming text reader with sparse line indexing stays smooth on massive logs
+• Automatic encoding detection with manual override: UTF-8, GB18030, Big5, Shift_JIS, UTF-16
+• Fast stream search with match counting and line navigation
+• Customizable editor preferences: toggle line numbers, line wrapping, and 2/4 space tabs
+
+<b>Open from Anywhere</b>
+• Seamless integration with Downloads, system file managers, and third-party apps
+• Paste text directly from clipboard for instant JSON tree parsing
+• One-tap formatted text copy and system share sheet integration
+• Recent files history for quick access, with 1-tap clear history
+
+<b>Private by Design & Free Forever</b>
+• Compact size (~2.1 MB) with fast cold start (<300ms)
+• 100% Free and Open Source Software (Apache 2.0 License)
+• Zero ads. Zero tracking. Zero network permissions — your files never leave your device.
+• Material 3 Design with Dark / Light theme support and English / Simplified Chinese interface

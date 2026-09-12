@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FileWise - Privacy Policy</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --surface-color: #1e293b;
+            --border-color: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-color: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.15);
+            --success-color: #34d399;
+        }
+        @media (prefers-color-scheme: light) {
+            :root {
+                --bg-color: #f8fafc;
+                --surface-color: #ffffff;
+                --border-color: #e2e8f0;
+                --text-primary: #0f172a;
+                --text-secondary: #64748b;
+                --accent-color: #0284c7;
+                --accent-glow: rgba(2, 132, 199, 0.1);
+                --success-color: #059669;
+            }
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            line-height: 1.6;
+            padding: 24px 16px;
+        }
+        .container {
+            max-width: 760px;
+            margin: 0 auto;
+            background-color: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 36px 32px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
+        }
+        header {
+            text-align: center;
+            margin-bottom: 32px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .badge {
+            display: inline-block;
+            background: var(--accent-glow);
+            color: var(--accent-color);
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            border: 1px solid var(--accent-color);
+        }
+        h1 { font-size: 28px; margin-bottom: 8px; font-weight: 700; }
+        .meta { color: var(--text-secondary); font-size: 14px; }
+        .lang-switch {
+            margin-top: 16px;
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+        }
+        .lang-btn {
+            background: none;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 6px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+        .lang-btn.active {
+            background: var(--accent-color);
+            color: #ffffff;
+            border-color: var(--accent-color);
+        }
+        h2 {
+            font-size: 19px;
+            margin-top: 28px;
+            margin-bottom: 12px;
+            color: var(--accent-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        p, ul {
+            color: var(--text-secondary);
+            margin-bottom: 14px;
+            font-size: 15px;
+        }
+        ul { padding-left: 20px; }
+        li { margin-bottom: 6px; }
+        .card {
+            background: var(--accent-glow);
+            border: 1px solid var(--accent-color);
+            border-radius: 10px;
+            padding: 16px;
+            margin: 20px 0;
+        }
+        .card strong { color: var(--text-primary); }
+        footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        a { color: var(--accent-color); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <span class="badge">100% Offline • Zero Permission</span>
+            <h1>FileWise Privacy Policy</h1>
+            <p class="meta">Effective Date: September 2026 • Version 1.0</p>
+            <div class="lang-switch">
+                <button class="lang-btn active" onclick="switchLang('en')">English</button>
+                <button class="lang-btn" onclick="switchLang('zh')">简体中文</button>
+            </div>
+        </header>
+
+        <!-- English Section -->
+        <main id="content-en">
+            <div class="card">
+                <strong>Core Privacy Guarantee:</strong> FileWise is an open-source, completely offline utility. It does NOT request or possess the <code>android.permission.INTERNET</code> permission. It cannot transmit, upload, or leak any data to any remote server under any circumstances.
+            </div>
+
+            <h2>1. Zero Data Collection</h2>
+            <p>FileWise does not collect, record, or track any personally identifiable information (PII). Specifically:</p>
+            <ul>
+                <li><strong>No User Account:</strong> FileWise does not have registration, sign-in, or user accounts.</li>
+                <li><strong>No Analytics or Telemetry:</strong> No analytics SDKs (such as Firebase Analytics, Google Analytics, or AppCenter) are included.</li>
+                <li><strong>No Advertisements:</strong> Zero advertising SDKs or tracking pixels.</li>
+                <li><strong>No Device Fingerprinting:</strong> FileWise does not read IMEI, Android ID, MAC address, or phone state.</li>
+            </ul>
+
+            <h2>2. Scoped Storage & Local File Processing</h2>
+            <p>When you open, view, edit, or format a file using FileWise:</p>
+            <ul>
+                <li>All processing (AST parsing, JSON tokenization, text decoding, and rendering) executes strictly in-memory and on your local device CPU.</li>
+                <li>File access is granted exclusively through the standard Android Storage Access Framework (SAF). FileWise only accesses files you explicitly choose to open.</li>
+                <li>Temporary file handles are managed locally and are closed when the viewer is closed.</li>
+            </ul>
+
+            <h2>3. Local Storage & Preferences</h2>
+            <p>FileWise stores minimal preferences locally on your device via Android Jetpack Preferences DataStore:</p>
+            <ul>
+                <li><strong>App Preferences:</strong> Display language, theme mode (Light/Dark/System), line number visibility, line wrapping, and tab indentation size.</li>
+                <li><strong>Recent Files History:</strong> Display names and URIs of recently opened files so you can quickly reopen them.</li>
+                <li><strong>Full User Control:</strong> You can clear all recent file history at any time with a single tap in <em>Settings &gt; Privacy &amp; Storage &gt; Clear Recent Files</em>. Uninstalling the app deletes all stored preferences immediately.</li>
+            </ul>
+
+            <h2>4. Permissions Disclosure</h2>
+            <p>FileWise explicitly removes network permissions in its Android Manifest:</p>
+            <ul>
+                <li><code>android.permission.INTERNET</code>: <strong>REMOVED (tools:node="remove")</strong>. The operating system physically blocks FileWise from making any network calls.</li>
+                <li><code>android.permission.ACCESS_NETWORK_STATE</code>: <strong>REMOVED</strong>.</li>
+            </ul>
+
+            <h2>5. Open Source Transparency & License</h2>
+            <p>FileWise is free and open-source software licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a>. The complete source code is publicly auditable at:</p>
+            <p><a href="https://github.com/LiangLliu/FileWise" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise</a></p>
+
+            <h2>6. Contact & Inquiries</h2>
+            <p>If you have any questions or feedback regarding this Privacy Policy, please open an issue on GitHub:</p>
+            <p><a href="https://github.com/LiangLliu/FileWise/issues" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise/issues</a></p>
+        </main>
+
+        <!-- Chinese Section -->
+        <main id="content-zh" class="hidden">
+            <div class="card">
+                <strong>核心隐私保证：</strong> FileWise 是一款开源、完全离线的工具应用。本应用未申请、亦不包含 <code>android.permission.INTERNET</code>（网络访问）权限。在任何情况下均无法向任何远程服务器传输、上传或泄露您的任何数据。
+            </div>
+
+            <h2>1. 零个人数据收集</h2>
+            <p>FileWise 不会收集、记录或跟踪任何个人身份信息（PII），具体承诺如下：</p>
+            <ul>
+                <li><strong>无账号体系：</strong> 无需注册、登录或提供任何个人联系信息。</li>
+                <li><strong>无统计埋点：</strong> 不包含任何数据统计分析 SDK（如 Firebase、友盟、Google Analytics 等）。</li>
+                <li><strong>零商业广告：</strong> 绝无任何广告 SDK 或追踪组件。</li>
+                <li><strong>不读取设备标识：</strong> 不读取 IMEI、OAID、Android ID、MAC 地址或电话状态。</li>
+            </ul>
+
+            <h2>2. 存储访问与纯本地文件处理</h2>
+            <p>当您使用 FileWise 打开、查看、编辑或格式化文件时：</p>
+            <ul>
+                <li>所有解析计算（语法分析、JSON 树形分词、文本解码与流式渲染）100% 仅在您的本机 CPU 与内存中完成；</li>
+                <li>文件访问严格遵循 Android 原生存储访问框架（Storage Access Framework, SAF），应用仅能访问您主动选取或分享打开的文件；</li>
+                <li>所有文件句柄用毕即关，绝不会在后台复制或保留任何未授权内容。</li>
+            </ul>
+
+            <h2>3. 本地偏好数据与清除</h2>
+            <p>FileWise 仅通过 Android Jetpack Preferences DataStore 在本地私有沙盒存储基础偏好：</p>
+            <ul>
+                <li><strong>界面偏好：</strong> 显示语言、主题模式（浅色/深色/跟随系统）、行号显示、自动折行与 Tab 缩进；</li>
+                <li><strong>最近文件列表：</strong> 记录最近打开文件的标题与 URI，仅供您在首页快捷重新打开；</li>
+                <li><strong>用户自主掌控：</strong> 您可随时在 <em>设置 &gt; 隐私与存储 &gt; 清除最近记录</em> 中一键清空全部历史。卸载应用将彻底清除所有本地配置。</li>
+            </ul>
+
+            <h2>4. 系统权限透明说明</h2>
+            <p>FileWise 在应用清单中显式剔除了全部网络访问权限：</p>
+            <ul>
+                <li><code>android.permission.INTERNET</code>：<strong>已显式移除（tools:node="remove"）</strong>，操作系统物理级断网阻断。</li>
+                <li><code>android.permission.ACCESS_NETWORK_STATE</code>：<strong>已显式移除</strong>。</li>
+            </ul>
+
+            <h2>5. 开源透明与许可协议</h2>
+            <p>FileWise 遵循 <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a> 自由开源许可证，全部源代码均公开发布、接受全球开发者审计：</p>
+            <p><a href="https://github.com/LiangLliu/FileWise" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise</a></p>
+
+            <h2>6. 联系开发者与支持</h2>
+            <p>如果您对本隐私政策有任何疑问、建议或审查需求，欢迎在 GitHub 提交 Issue：</p>
+            <p><a href="https://github.com/LiangLliu/FileWise/issues" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise/issues</a></p>
+        </main>
+
+        <footer>
+            <p>&copy; 2026 FileWise Open Source Project. All rights reserved.</p>
+        </footer>
+    </div>
+
+    <script>
+        function switchLang(lang) {
+            const en = document.getElementById("content-en");
+            const zh = document.getElementById("content-zh");
+            const btns = document.querySelectorAll(".lang-btn");
+            if (lang === "zh") {
+                en.classList.add("hidden");
+                zh.classList.remove("hidden");
+                btns[0].classList.remove("active");
+                btns[1].classList.add("active");
+            } else {
+                zh.classList.add("hidden");
+                en.classList.remove("hidden");
+                btns[1].classList.remove("active");
+                btns[0].classList.add("active");
+            }
+        }
+    </script>
+</body>
+</html>
