@@ -1,3 +1,189 @@
 <resources>
     <string name="app_name">FileWise</string>
+
+    <!-- Main Screen & Input -->
+    <string name="home_paste_clipboard">Paste from Clipboard</string>
+    <string name="home_open_file">Open File</string>
+    <string name="recent_title">Recent Files</string>
+    <string name="recent_empty_title">No recent files</string>
+    <string name="recent_empty_desc">Open a file or paste JSON to start</string>
+    <string name="sample_json_title">Sample JSON</string>
+    <string name="sample_log_title">Sample Log</string>
+    <string name="guide_set_default_title">How to set as default opener</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">Auto</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_desc">Choose application display language</string>
+    <string name="settings_language_system">Follow System</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_zh">简体中文</string>
+
+    <string name="settings_section_viewers">File Viewers</string>
+    <string name="settings_viewer_text_title">Text &amp; Code</string>
+    <string name="settings_viewer_text_desc">Line numbers, word wrapping, indentation &amp; formatting rules</string>
+    <string name="settings_text_title">Text &amp; Code Preferences</string>
+    <string name="settings_text_section_display">Display &amp; Reading</string>
+    <string name="settings_text_section_formatting">Formatting &amp; Style</string>
+    <string name="settings_viewer_image_title">Image Viewer</string>
+    <string name="settings_viewer_image_desc">Downsampling bounds, zoom gestures &amp; checkerboard background</string>
+    <string name="settings_viewer_hex_title">Hex &amp; Binary Inspector</string>
+    <string name="settings_viewer_hex_desc">Byte column alignment, ASCII mapping &amp; threat isolation</string>
+    <string name="settings_viewer_coming_soon">Coming Soon</string>
+
+    <string name="settings_section_editor">Viewer &amp; Editor</string>
+    <string name="settings_line_numbers">Line Numbers</string>
+    <string name="settings_line_numbers_desc">Display line numbers on the left margin</string>
+    <string name="settings_wrap_lines">Wrap Lines</string>
+    <string name="settings_wrap_lines_desc">Wrap long lines to fit within screen width</string>
+    <string name="settings_tab_size">Tab Indentation Size</string>
+    <string name="settings_tab_size_desc">%1$d spaces</string>
+
+    <!-- File Formatting Settings -->
+    <string name="settings_formatting_title">File &amp; Code Formatting</string>
+    <string name="settings_formatting_entry">Formatting Rules</string>
+    <string name="settings_formatting_entry_desc">Indentation, line endings, whitespace &amp; syntax</string>
+    <string name="settings_formatting_summary">%1$s · %2$s · %3$s</string>
+
+    <string name="formatting_section_basic">Basic &amp; Indentation</string>
+    <string name="formatting_indent_style">Indentation Style</string>
+    <string name="formatting_indent_style_spaces">Spaces</string>
+    <string name="formatting_indent_style_tabs">Tabs</string>
+    <string name="formatting_tab_size">Indentation Size</string>
+    <string name="formatting_tab_size_desc">%1$d spaces</string>
+    <string name="formatting_end_of_line">Line Endings (EOL)</string>
+    <string name="formatting_eol_lf">LF (\\n - Unix/macOS)</string>
+    <string name="formatting_eol_crlf">CRLF (\\r\\n - Windows)</string>
+    <string name="formatting_eol_preserve">Preserve Original</string>
+
+    <string name="formatting_section_whitespace">Whitespace &amp; Cleanups</string>
+    <string name="formatting_trim_trailing">Trim Trailing Whitespace</string>
+    <string name="formatting_trim_trailing_desc">Remove redundant whitespace at line ends</string>
+    <string name="formatting_collapse_empty_lines">Collapse Blank Lines</string>
+    <string name="formatting_collapse_empty_lines_desc">Merge 2+ consecutive blank lines into one</string>
+    <string name="formatting_insert_final_newline">Insert Final Newline</string>
+    <string name="formatting_insert_final_newline_desc">Ensure file ends with a newline (POSIX standard)</string>
+
+    <string name="formatting_section_syntax">Braces &amp; Syntax</string>
+    <string name="formatting_brace_style">Brace Placement</string>
+    <string name="formatting_brace_style_same_line">K&amp;R / 1TBS (Same line)</string>
+    <string name="formatting_brace_style_new_line">Allman (New line)</string>
+    <string name="formatting_bracket_spacing">Object Bracket Spacing</string>
+    <string name="formatting_bracket_spacing_desc">Insert spaces inside brackets: { foo: bar }</string>
+
+    <string name="formatting_section_language">Language Specific</string>
+    <string name="formatting_sort_json_keys">Sort JSON Keys</string>
+    <string name="formatting_sort_json_keys_desc">Sort object keys alphabetically when formatting</string>
+    <string name="formatting_sql_keyword_case">SQL Keywords Case</string>
+    <string name="formatting_sql_case_upper">UPPERCASE</string>
+    <string name="formatting_sql_case_lower">lowercase</string>
+    <string name="formatting_sql_case_preserve">Preserve Input</string>
+    <string name="formatting_xml_space_self_close">XML Space Before Self-Close</string>
+    <string name="formatting_xml_space_self_close_desc">Render &lt;tag /&gt; instead of &lt;tag/&gt;</string>
+
+    <string name="formatting_section_automation">Automation</string>
+    <string name="formatting_format_on_save">Format on Save</string>
+    <string name="formatting_format_on_save_desc">Automatically format file when clicking save</string>
+
+    <string name="settings_section_privacy">Privacy &amp; Storage</string>
+    <string name="settings_clear_recent">Clear Recent Files</string>
+    <string name="settings_clear_recent_desc">Remove all opened files from the home list</string>
+    <string name="settings_clear_dialog_title">Clear Recent Files</string>
+    <string name="settings_clear_dialog_msg">Are you sure you want to clear all recent files history? This does not delete any actual files.</string>
+    <string name="settings_clear_dialog_confirm">Clear</string>
+    <string name="settings_clear_dialog_cancel">Cancel</string>
+
+    <string name="settings_section_about">About</string>
+    <string name="settings_github">GitHub Repository</string>
+    <string name="settings_github_desc">Source code, bug reports &amp; star support</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_privacy_policy_desc">100% Offline, zero data collection</string>
+    <string name="settings_license">Open Source License</string>
+    <string name="settings_license_desc">Apache License 2.0</string>
+    <string name="settings_about_desc">Version 1.0.0 • 100% Offline • Free &amp; Open Source</string>
+
+    <!-- Viewer Actions -->
+    <string name="action_copy_all">Copy Formatted Text</string>
+    <string name="action_share">Share</string>
+    <string name="action_search">Search</string>
+    <string name="action_format">Format / Beautify</string>
+    <string name="action_minify">Minify</string>
+    <string name="action_change_encoding">Encoding</string>
+    <string name="action_reopen_picker">Reopen via Picker</string>
+    <string name="action_jump_to_error">Jump to Error</string>
+    <string name="action_open_as_text">View as Plain Text</string>
+    <string name="action_open_as_hex">View as Hex</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_save">Save</string>
+    <string name="action_save_as">Save As</string>
+    <string name="action_close_edit">Close Edit</string>
+    <string name="toast_copied">Copied to clipboard</string>
+    <string name="toast_saved">Saved successfully</string>
+    <string name="err_save_permission_denied">Current file is read-only. Please save as a new copy.</string>
+
+    <!-- Error Presentation -->
+    <string name="err_permission_title">Permission Denied</string>
+    <string name="err_permission_body">Cannot access this file. Please pick it again.</string>
+    <string name="err_uri_expired_title">File Link Expired</string>
+    <string name="err_uri_expired_body">The temporary access has expired. Please reopen.</string>
+    <string name="err_not_found_title">File Not Found</string>
+    <string name="err_not_found_body">The file may have been moved or deleted.</string>
+    <string name="err_json_syntax_title">JSON Syntax Error</string>
+    <string name="err_json_syntax_body">Invalid JSON at Line %1$d, Column %2$d.</string>
+    <string name="err_json_too_deep_title">Structure Too Deep</string>
+    <string name="err_json_too_deep_body">Exceeded depth limit (%1$d). Switched to text.</string>
+    <string name="err_too_large_title">File Exceeds Limit</string>
+    <string name="err_too_large_body">File size (%1$s) exceeds safety cap (%2$s).</string>
+    <string name="err_decode_failed_title">Encoding Mismatch</string>
+    <string name="err_decode_failed_body">Failed to decode with %1$s. Try another charset.</string>
+
+    <!-- Viewer extras (streaming text viewer) -->
+    <string name="action_settings">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_expand_all">Expand All</string>
+    <string name="action_collapse_all">Collapse All</string>
+    <string name="action_more">More options</string>
+    <string name="toast_clipboard_empty">Clipboard is empty</string>
+    <string name="toast_save_failed">Save failed: %1$s</string>
+    <string name="err_no_file_selected">No file selected. Open a file to start viewing.</string>
+    <string name="clipboard_title">Clipboard</string>
+    <string name="search_hint">Search in file</string>
+    <string name="search_no_matches">No matches</string>
+    <string name="search_match_position">%1$d of %2$d</string>
+    <string name="search_overflow">More than %1$d matches, showing the first ones.</string>
+    <string name="search_scanning">Searching…</string>
+    <string name="encoding_auto">Auto detect</string>
+    <string name="loading_indexing_percent">Indexing… %1$d%%</string>
+    <string name="loading_indexing_lines">Indexing… %1$d lines</string>
+    <string name="err_unknown_title">Something went wrong</string>
+    <string name="err_unknown_body">The file cannot be displayed. Try reopening it.</string>
+    <string name="action_remove">Remove %1$s</string>
+    <string name="viewer_empty_file">File is empty</string>
+    <string name="action_previous_match">Previous match</string>
+    <string name="action_next_match">Next match</string>
+    <string name="a11y_lines_range">Lines %1$d to %2$d</string>
+    <string name="sample_log_content">2026-08-20 22:00:00 [INFO] FileWise initialized.\n2026-08-20 22:00:01 [DEBUG] Streaming line index built.\n2026-08-20 22:00:02 [INFO] Ready.</string>
+    <string name="err_image_too_large_title">Image Too Large</string>
+    <string name="err_image_too_large_body">Image size %1$s exceeds the safe decode limit (%2$s pixels).</string>
+    <string name="guide_set_default_body">1. Open a file from a file manager or chat app.\n2. Tap Open and choose FileWise.\n3. Select Always — files open here instantly next time.</string>
+    <string name="viewer_mode_tree">Tree View</string>
+    <string name="viewer_mode_text">Text</string>
+    <string name="viewer_mode_preview">Preview</string>
+    <string name="viewer_mode_table">Table</string>
+    <string name="action_expand">Expand</string>
+    <string name="action_collapse">Collapse</string>
+    <string name="viewer_editor_stats">%1$d lines • %2$d chars</string>
+    <string name="err_security_threat_title">Security Threat Blocked</string>
+    <string name="err_security_threat_body">File blocked due to high-risk malicious characteristics (%1$s: %2$s). Direct parsing was stopped to protect your system. FileWise runs 100%% offline with zero network and execution privileges.</string>
+    <string name="action_open_safe_hex">Inspect in Safe Read-Only Hex Mode</string>
+    <string name="security_badge_offline">100%% Offline Sandbox Protected</string>
+    <string name="csv_no_data">No table data</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="toast_recent_cleared">Recent files history cleared</string>
 </resources>

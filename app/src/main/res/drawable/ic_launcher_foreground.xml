@@ -1,30 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z">
+
+    <!-- Document Ambient Drop Shadow -->
+    <path
+        android:pathData="M39,30 L60,30 L73,43 L73,78 A4,4 0 0,1 69,82 L39,82 A4,4 0 0,1 35,78 L35,34 A4,4 0 0,1 39,30 Z"
+        android:fillColor="#40000000" />
+
+    <!-- Main Document Sheet Body -->
+    <path
+        android:pathData="M39,28 L60,28 L73,41 L73,76 A4,4 0 0,1 69,80 L39,80 A4,4 0 0,1 35,76 L35,32 A4,4 0 0,1 39,28 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="85.84757"
-                android:endY="92.4963"
-                android:startX="42.9492"
-                android:startY="49.59793"
+                android:startX="35"
+                android:startY="28"
+                android:endX="73"
+                android:endY="80"
                 android:type="linear">
-                <item
-                    android:color="#44000000"
-                    android:offset="0.0" />
-                <item
-                    android:color="#00000000"
-                    android:offset="1.0" />
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="0.7" android:color="#FFF1F5F9" />
+                <item android:offset="1.0" android:color="#FFCBD5E1" />
             </gradient>
         </aapt:attr>
     </path>
+
+    <!-- Document Data Lines (Representation of structured text/code) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:fillType="nonZero"
-        android:pathData="M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z"
-        android:strokeWidth="1"
-        android:strokeColor="#00000000" />
+        android:pathData="M42.5,35h10a1.5,1.5 0 0,1 1.5,1.5v0a1.5,1.5 0 0,1 -1.5,1.5h-10a1.5,1.5 0 0,1 -1.5,-1.5v0a1.5,1.5 0 0,1 1.5,-1.5z"
+        android:fillColor="#FF94A3B8" />
+
+    <path
+        android:pathData="M42,43h8a1.25,1.25 0 0,1 1.25,1.25v0a1.25,1.25 0 0,1 -1.25,1.25h-8a1.25,1.25 0 0,1 -1.25,-1.25v0a1.25,1.25 0 0,1 1.25,-1.25z"
+        android:fillColor="#FFCBD5E1" />
+
+    <path
+        android:pathData="M42,49h13a1.25,1.25 0 0,1 1.25,1.25v0a1.25,1.25 0 0,1 -1.25,1.25h-13a1.25,1.25 0 0,1 -1.25,-1.25v0a1.25,1.25 0 0,1 1.25,-1.25z"
+        android:fillColor="#FFCBD5E1" />
+
+    <!-- Folded Dog-Ear Corner Shadow -->
+    <path
+        android:pathData="M57,42 L62,42 L59,37 Z"
+        android:fillColor="#260F172A" />
+
+    <!-- Folded Dog-Ear Corner -->
+    <path
+        android:pathData="M59,28 L59,38 A3,3 0 0,0 62,41 L73,41 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="59"
+                android:startY="28"
+                android:endX="73"
+                android:endY="41"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FF2563EB" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inspection Lens Ambient Shadow -->
+    <path
+        android:pathData="M57,63m-12,0a12,12 0 1,1 24,0a12,12 0 1,1 -24,0"
+        android:fillColor="#1F000000" />
+
+    <!-- Lens Glass Tint Fill -->
+    <path
+        android:pathData="M57,62m-10.5,0a10.5,10.5 0 1,1 21,0a10.5,10.5 0 1,1 -21,0"
+        android:fillColor="#1F0EA5E9" />
+
+    <!-- Lens Outer Ring -->
+    <path
+        android:pathData="M57,62m-12,0a12,12 0 1,1 24,0a12,12 0 1,1 -24,0"
+        android:strokeWidth="3.0">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="45"
+                android:startY="50"
+                android:endX="69"
+                android:endY="74"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF06B6D4" />
+                <item android:offset="0.5" android:color="#FF3B82F6" />
+                <item android:offset="1.0" android:color="#FF8B5CF6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inspection Lens Handle -->
+    <path
+        android:pathData="M66,71 L71,76"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="66"
+                android:startY="71"
+                android:endX="71"
+                android:endY="76"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF3B82F6" />
+                <item android:offset="1.0" android:color="#FF8B5CF6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner JSON / Code Brackets: { · } -->
+    <!-- Left Bracket "{" -->
+    <path
+        android:pathData="M54,56 C51.5,56 51,58 51,59.5 C51,61 49.5,62 48.5,62 C49.5,62 51,63 51,64.5 C51,66 51.5,68 54,68"
+        android:strokeColor="#FF0284C7"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Right Bracket "}" -->
+    <path
+        android:pathData="M60,56 C62.5,56 63,58 63,59.5 C63,61 64.5,62 65.5,62 C64.5,62 63,63 63,64.5 C63,66 62.5,68 60,68"
+        android:strokeColor="#FF0284C7"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Center Inspection Focal Node -->
+    <path
+        android:pathData="M57,62m-1.5,0a1.5,1.5 0 1,1 3,0a1.5,1.5 0 1,1 -3,0"
+        android:fillColor="#FF0284C7" />
 </vector>

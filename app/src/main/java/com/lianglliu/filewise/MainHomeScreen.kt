@@ -1,0 +1,200 @@
+package com.lianglliu.filewise
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lianglliu.filewise.core.designsystem.R
+import com.lianglliu.filewise.feature.recent.RecentScreen
+import com.lianglliu.filewise.feature.recent.RecentViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainHomeScreen(
+    recentViewModel: RecentViewModel,
+    onOpenSettings: () -> Unit,
+    onOpenUri: (Uri) -> Unit,
+    onOpenSample: (name: String, content: String, isJson: Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val recentFiles by recentViewModel.recentFiles.collectAsStateWithLifecycle(emptyList())
+    // 组合期解析文案：配置（语言）变化时随重组自动更新，避免回调中读到陈旧资源
+    val clipboardEmptyToast = stringResource(R.string.toast_clipboard_empty)
+    val clipboardTitle = stringResource(R.string.clipboard_title)
+
+    val openFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) onOpenUri(uri)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings))
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = runCatching { clipboard.primaryClip }.getOrNull()
+                        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
+                        if (!text.isNullOrBlank()) {
+                            val trimmed = text.trimStart()
+                            val isJson = trimmed.startsWith("{") || trimmed.startsWith("[")
+                            onOpenSample(clipboardTitle, text, isJson)
+                        } else {
+                            Toast.makeText(context, clipboardEmptyToast, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.home_paste_clipboard), maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = { openFileLauncher.launch(arrayOf("*/*")) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.home_open_file), maxLines = 1)
+                }
+            }
+
+            val sampleLogContent = stringResource(R.string.sample_log_content)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SuggestionChip(
+                    onClick = {
+                        val sampleJson = SAMPLE_JSON
+                        onOpenSample("sample.json", sampleJson, true)
+                    },
+                    label = { Text(stringResource(R.string.sample_json_title)) }
+                )
+                SuggestionChip(
+                    onClick = {
+                        onOpenSample("sample.log", sampleLogContent, false)
+                    },
+                    label = { Text(stringResource(R.string.sample_log_title)) }
+                )
+            }
+
+            var guideDismissed by rememberSaveable { mutableStateOf(false) }
+            if (!guideDismissed) {
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp)) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Text(
+                                text = stringResource(R.string.guide_set_default_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { guideDismissed = true }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.action_dismiss),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.guide_set_default_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 12.dp)
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            Text(
+                text = stringResource(R.string.recent_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
+            RecentScreen(
+                recentFiles = recentFiles,
+                onOpenFile = { item -> onOpenUri(Uri.parse(item.uriString)) },
+                onRemoveFile = { item -> recentViewModel.removeRecent(item.uriString) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+private const val SAMPLE_JSON = """{
+  "appName": "FileWise",
+  "version": "1.0.0",
+  "offline": true,
+  "features": ["JSON Tree", "Fast Startup", "Zero Permissions"]
+}"""
