@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<full-backup-content>
-    <!-- 全局禁止备份任何文件，与 android:allowBackup="false" 保持一致 -->
-</full-backup-content>

@@ -11,6 +11,29 @@ val storePasswordVal: String? = keystoreProperties.getProperty("storePassword") 
 val keyAliasVal: String? = keystoreProperties.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS")
 val keyPasswordVal: String? = keystoreProperties.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD")
 
+val hasCompleteSigningConfig = !storeFilePath.isNullOrBlank() &&
+    rootProject.file(storeFilePath).exists() &&
+    !storePasswordVal.isNullOrBlank() &&
+    !keyAliasVal.isNullOrBlank() &&
+    !keyPasswordVal.isNullOrBlank()
+
+val requireSigning = (project.findProperty("filewise.requireSigning") as String?)?.toBooleanStrictOrNull() == true
+if (requireSigning && !hasCompleteSigningConfig) {
+    error("Release signing is required (-Pfilewise.requireSigning=true), but keystore file or signing credentials are missing.")
+}
+
+val resolvedVersionCode: Int = project.findProperty("filewise.versionCode")?.let { raw ->
+    val parsed = raw.toString().toIntOrNull()
+    if (parsed == null || parsed <= 0) {
+        error("Invalid -Pfilewise.versionCode='$raw': must be a positive integer.")
+    }
+    parsed
+} ?: 1
+
+val resolvedVersionName: String = project.findProperty("filewise.versionName")?.toString()?.trim()?.also { name ->
+    if (name.isEmpty()) error("Invalid -Pfilewise.versionName: must not be blank.")
+} ?: "1.0.0"
+
 plugins {
     id("filewise.android.application")
 }
@@ -25,11 +48,10 @@ android {
         }
     }
 
-    
     signingConfigs {
-        if (!storeFilePath.isNullOrBlank() && rootProject.file(storeFilePath).exists()) {
+        if (hasCompleteSigningConfig) {
             create("release") {
-                storeFile = rootProject.file(storeFilePath)
+                storeFile = rootProject.file(storeFilePath!!)
                 storePassword = storePasswordVal
                 keyAlias = keyAliasVal
                 keyPassword = keyPasswordVal
@@ -48,8 +70,9 @@ android {
 
     defaultConfig {
         applicationId = "com.lianglliu.filewise"
-        versionCode = 1
-        versionName = "1.0.0"
+        // 版本号由 CI 从 semver git tag 推导注入（-Pfilewise.versionCode / -Pfilewise.versionName）；本地构建使用缺省值
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
     }
 }
 
@@ -66,9 +89,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

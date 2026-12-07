@@ -8,11 +8,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -22,6 +29,7 @@ import com.lianglliu.filewise.core.model.UserPreferences
 import com.lianglliu.filewise.feature.recent.RecentViewModel
 import com.lianglliu.filewise.feature.settings.SettingsScreen
 import com.lianglliu.filewise.feature.settings.SettingsViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 主入口：最近文件 / 剪贴板解析 / SAF 选件。仅作组合根，不含业务逻辑。 */
@@ -36,12 +44,30 @@ class MainActivity : AppCompatActivity() {
         val container = (application as FileWiseApplication).container
 
         setContent {
-            val settingsViewModel: SettingsViewModel = viewModel(
-                factory = SettingsViewModel.provideFactory(
+            val settingsFactory = remember(container) {
+                SettingsViewModel.provideFactory(
                     container.userPreferencesRepository,
                     container.recentFilesRepository
                 )
-            )
+            }
+            val recentFactory = remember(container) {
+                RecentViewModel.provideFactory(container.recentFilesRepository)
+            }
+            val settingsViewModel: SettingsViewModel = viewModel(factory = settingsFactory)
+            val recentViewModel: RecentViewModel = viewModel(factory = recentFactory)
+
+            // 每次回到前台同步 Android 13+ 系统设置中的每应用语言
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, settingsViewModel) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        settingsViewModel.syncSystemLanguage()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
             val userPrefs by settingsViewModel.userPreferences.collectAsStateWithLifecycle(UserPreferences())
 
             val isDarkTheme = when (userPrefs.themeMode) {
@@ -50,12 +76,10 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.DARK -> true
             }
 
+            LaunchedEffect(isDarkTheme) { applyThemedSystemBars(isDarkTheme) }
+
             FileWiseTheme(darkTheme = isDarkTheme) {
                 var currentRoute by rememberSaveable { mutableStateOf(Route.HOME) }
-
-                val recentViewModel: RecentViewModel = viewModel(
-                    factory = RecentViewModel.provideFactory(container.recentFilesRepository)
-                )
 
                 if (currentRoute == Route.SETTINGS) {
                     BackHandler { currentRoute = Route.HOME }
@@ -66,13 +90,27 @@ class MainActivity : AppCompatActivity() {
                         onSetWrapLines = settingsViewModel::setWrapLines,
                         onSetTabSize = settingsViewModel::setTabSize,
                         onSetShowLineNumbers = settingsViewModel::setShowLineNumbers,
-                        onClearRecentFiles = settingsViewModel::clearRecentFiles,
+                        onClearRecentFiles = { onComplete ->
+                            lifecycleScope.launch {
+                                val currentItems = runCatching {
+                                    container.recentFilesRepository.recentFiles.first()
+                                }.getOrDefault(emptyList())
+                                currentItems.forEach { item ->
+                                    releasePersistableUriPermissionBestEffort(
+                                        contentResolver,
+                                        item.uriString.toUri()
+                                    )
+                                }
+                                settingsViewModel.clearRecentFiles(onComplete)
+                            }
+                        },
                         onBack = { currentRoute = Route.HOME },
                         onSetFormattingPreferences = settingsViewModel::setFormattingPreferences
                     )
                 } else {
                     MainHomeScreen(
                         recentViewModel = recentViewModel,
+                        limits = container.limits,
                         onOpenSettings = { currentRoute = Route.SETTINGS },
                         onOpenUri = { uri -> openViewer(uri) },
                         onOpenSample = { name, content, isJson ->
@@ -87,17 +125,12 @@ class MainActivity : AppCompatActivity() {
     /** SAF 选取 / 最近列表点击 → 直达 ViewerActivity。最近列表由 ViewerActivity 统一记录。 */
     private fun openViewer(uri: Uri) {
         lifecycleScope.launch {
-            try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Throwable) {
-                // 非 persistable 授权（外部 VIEW 传入的 URI）忽略即可
-            }
+            takePersistableUriPermissionBestEffort(contentResolver, uri)
             startActivity(viewerIntent(uri))
         }
     }
 
     private fun openSample(name: String, content: String, isJson: Boolean) {
-        // 大文本禁止走 Intent extra（Binder ~1MB 限制），改进程内桥
         SamplePayloadHolder.publish(SamplePayloadHolder.SamplePayload(name, content, isJson))
         startActivity(viewerIntent(uri = null))
     }
@@ -106,6 +139,9 @@ class MainActivity : AppCompatActivity() {
         Intent(this, ViewerActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = uri
+            if (uri != null) {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         }
 
     private object Route {

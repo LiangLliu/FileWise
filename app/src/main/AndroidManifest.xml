@@ -10,19 +10,19 @@
         android:name=".FileWiseApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.FileWise.Starting"
-        android:localeConfig="@xml/locales_config">
+        android:localeConfig="@xml/locales_config"
+        tools:targetApi="33">
 
         <!-- 主入口：最近文件列表、从剪贴板解析、SAF 文件选择 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:theme="@style/Theme.FileWise.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -35,15 +35,14 @@
         <activity
             android:name=".ViewerActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
             android:documentLaunchMode="intoExisting">
 
-            <!-- 组 1：ACTION_VIEW —— MIME 明确匹配 -->
+            <!-- 组 1：ACTION_VIEW —— MIME 明确匹配（文本、代码、JSON、图片） -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="text/*" />
@@ -61,102 +60,109 @@
                 <data android:mimeType="application/x-sh" />
                 <data android:mimeType="application/x-bash" />
                 <data android:mimeType="image/svg+xml" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/heif" />
+                <data android:mimeType="image/heic" />
                 <data android:mimeType="application/xhtml+xml" />
                 <data android:mimeType="application/csv" />
             </intent-filter>
 
-            <!-- 组 2：ACTION_VIEW —— pathPattern 扩展名匹配。
-                 必须声明 mimeType（*/*）：不带 mimeType 的 filter 永远无法匹配
-                 携带类型的 content:// intent（文件管理器的标准形态）。 -->
+            <!-- 组 2：ACTION_VIEW —— pathAdvancedPattern 扩展名匹配（API 26+ 支持多点文件名与大小写无关） -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="*/*" />
                 <data android:host="*" />
 
-                <data android:pathPattern=".*\\.json" />
-                <data android:pathPattern=".*\\..*\\.json" />
-                <data android:pathPattern=".*\\.JSON" />
-                <data android:pathPattern=".*\\.jsonc" />
-                <data android:pathPattern=".*\\.ndjson" />
-                <data android:pathPattern=".*\\.jsonl" />
-                <data android:pathPattern=".*\\.txt" />
-                <data android:pathPattern=".*\\.TXT" />
-                <data android:pathPattern=".*\\.log" />
-                <data android:pathPattern=".*\\..*\\.log" />
-                <data android:pathPattern=".*\\.LOG" />
-                <data android:pathPattern=".*\\.md" />
-                <data android:pathPattern=".*\\.MD" />
-                <data android:pathPattern=".*\\.markdown" />
-                <data android:pathPattern=".*\\.xml" />
-                <data android:pathPattern=".*\\.XML" />
-                <data android:pathPattern=".*\\.html" />
-                <data android:pathPattern=".*\\.htm" />
-                <data android:pathPattern=".*\\.xhtml" />
-                <data android:pathPattern=".*\\.svg" />
-                <data android:pathPattern=".*\\.yaml" />
-                <data android:pathPattern=".*\\.yml" />
-                <data android:pathPattern=".*\\.toml" />
-                <data android:pathPattern=".*\\.ini" />
-                <data android:pathPattern=".*\\.conf" />
-                <data android:pathPattern=".*\\.properties" />
-                <data android:pathPattern=".*\\.csv" />
-                <data android:pathPattern=".*\\.tsv" />
-                <data android:pathPattern=".*\\.env" />
-                <data android:pathPattern=".*\\.kt" />
-                <data android:pathPattern=".*\\.kts" />
-                <data android:pathPattern=".*\\.java" />
-                <data android:pathPattern=".*\\.gradle" />
-                <data android:pathPattern=".*\\.groovy" />
-                <data android:pathPattern=".*\\.py" />
-                <data android:pathPattern=".*\\.js" />
-                <data android:pathPattern=".*\\.jsx" />
-                <data android:pathPattern=".*\\.ts" />
-                <data android:pathPattern=".*\\.tsx" />
-                <data android:pathPattern=".*\\.vue" />
-                <data android:pathPattern=".*\\.svelte" />
-                <data android:pathPattern=".*\\.css" />
-                <data android:pathPattern=".*\\.scss" />
-                <data android:pathPattern=".*\\.c" />
-                <data android:pathPattern=".*\\.cpp" />
-                <data android:pathPattern=".*\\.cc" />
-                <data android:pathPattern=".*\\.h" />
-                <data android:pathPattern=".*\\.hpp" />
-                <data android:pathPattern=".*\\.rs" />
-                <data android:pathPattern=".*\\.go" />
-                <data android:pathPattern=".*\\.swift" />
-                <data android:pathPattern=".*\\.dart" />
-                <data android:pathPattern=".*\\.sql" />
-                <data android:pathPattern=".*\\.sh" />
-                <data android:pathPattern=".*\\.bash" />
-                <data android:pathPattern=".*\\.zsh" />
-                <data android:pathPattern=".*\\.diff" />
-                <data android:pathPattern=".*\\.patch" />
+                <data android:pathAdvancedPattern=".*\.[jJ][sS][oO][nN]" />
+                <data android:pathAdvancedPattern=".*\.[jJ][sS][oO][nN][cC]" />
+                <data android:pathAdvancedPattern=".*\.[nN][dD][jJ][sS][oO][nN]" />
+                <data android:pathAdvancedPattern=".*\.[jJ][sS][oO][nN][lL]" />
+                <data android:pathAdvancedPattern=".*\.[gG][eE][oO][jJ][sS][oO][nN]" />
+                <data android:pathAdvancedPattern=".*\.[tT][xX][tT]" />
+                <data android:pathAdvancedPattern=".*\.[lL][oO][gG]" />
+                <data android:pathAdvancedPattern=".*\.[mM][dD]" />
+                <data android:pathAdvancedPattern=".*\.[mM][aA][rR][kK][dD][oO][wW][nN]" />
+                <data android:pathAdvancedPattern=".*\.[xX][mM][lL]" />
+                <data android:pathAdvancedPattern=".*\.[hH][tT][mM][lL]" />
+                <data android:pathAdvancedPattern=".*\.[hH][tT][mM]" />
+                <data android:pathAdvancedPattern=".*\.[xX][hH][tT][mM][lL]" />
+                <data android:pathAdvancedPattern=".*\.[sS][vV][gG]" />
+                <data android:pathAdvancedPattern=".*\.[yY][aA][mM][lL]" />
+                <data android:pathAdvancedPattern=".*\.[yY][mM][lL]" />
+                <data android:pathAdvancedPattern=".*\.[tT][oO][mM][lL]" />
+                <data android:pathAdvancedPattern=".*\.[iI][nN][iI]" />
+                <data android:pathAdvancedPattern=".*\.[cC][oO][nN][fF]" />
+                <data android:pathAdvancedPattern=".*\.[pP][rR][oO][pP][eE][rR][tT][iI][eE][sS]" />
+                <data android:pathAdvancedPattern=".*\.[cC][sS][vV]" />
+                <data android:pathAdvancedPattern=".*\.[tT][sS][vV]" />
+                <data android:pathAdvancedPattern=".*\.[eE][nN][vV]" />
+                <data android:pathAdvancedPattern=".*\.[kK][tT]" />
+                <data android:pathAdvancedPattern=".*\.[kK][tT][sS]" />
+                <data android:pathAdvancedPattern=".*\.[jJ][aA][vV][aA]" />
+                <data android:pathAdvancedPattern=".*\.[gG][rR][aA][dD][lL][eE]" />
+                <data android:pathAdvancedPattern=".*\.[gG][rR][oO][oO][vV][yY]" />
+                <data android:pathAdvancedPattern=".*\.[pP][yY]" />
+                <data android:pathAdvancedPattern=".*\.[jJ][sS]" />
+                <data android:pathAdvancedPattern=".*\.[jJ][sS][xX]" />
+                <data android:pathAdvancedPattern=".*\.[tT][sS]" />
+                <data android:pathAdvancedPattern=".*\.[tT][sS][xX]" />
+                <data android:pathAdvancedPattern=".*\.[vV][uU][eE]" />
+                <data android:pathAdvancedPattern=".*\.[sS][vV][eE][lL][tT][eE]" />
+                <data android:pathAdvancedPattern=".*\.[cC][sS][sS]" />
+                <data android:pathAdvancedPattern=".*\.[sS][cC][sS][sS]" />
+                <data android:pathAdvancedPattern=".*\.[cC]" />
+                <data android:pathAdvancedPattern=".*\.[cC][pP][pP]" />
+                <data android:pathAdvancedPattern=".*\.[cC][cC]" />
+                <data android:pathAdvancedPattern=".*\.[hH]" />
+                <data android:pathAdvancedPattern=".*\.[hH][pP][pP]" />
+                <data android:pathAdvancedPattern=".*\.[rR][sS]" />
+                <data android:pathAdvancedPattern=".*\.[gG][oO]" />
+                <data android:pathAdvancedPattern=".*\.[sS][wW][iI][fF][tT]" />
+                <data android:pathAdvancedPattern=".*\.[dD][aA][rR][tT]" />
+                <data android:pathAdvancedPattern=".*\.[sS][qQ][lL]" />
+                <data android:pathAdvancedPattern=".*\.[sS][hH]" />
+                <data android:pathAdvancedPattern=".*\.[bB][aA][sS][hH]" />
+                <data android:pathAdvancedPattern=".*\.[zZ][sS][hH]" />
+                <data android:pathAdvancedPattern=".*\.[dD][iI][fF][fF]" />
+                <data android:pathAdvancedPattern=".*\.[pP][aA][tT][cC][hH]" />
+                <data android:pathAdvancedPattern=".*\.[pP][nN][gG]" />
+                <data android:pathAdvancedPattern=".*\.[jJ][pP][gG]" />
+                <data android:pathAdvancedPattern=".*\.[jJ][pP][eE][gG]" />
+                <data android:pathAdvancedPattern=".*\.[wW][eE][bB][pP]" />
+                <data android:pathAdvancedPattern=".*\.[gG][iI][fF]" />
+                <data android:pathAdvancedPattern=".*\.[bB][mM][pP]" />
             </intent-filter>
 
             <!-- 组 3：octet-stream 与未知 MIME 的安全兜底 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
-            <!-- 组 4：ACTION_SEND —— 文本与结构化数据系统分享收敛 -->
+            <!-- 组 4：ACTION_SEND —— 文本、结构化数据与图片系统分享收敛 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
                 <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 
-        <!-- Per-app language 持久化（Android 13+ AppCompatDelegate.setApplicationLocales） -->
+        <!-- Per-app language 持久化（Android 12 及以下由 AppCompat 托管；Android 13+ 由系统 LocaleManager 与 locales_config.xml 托管） -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
             android:enabled="false"

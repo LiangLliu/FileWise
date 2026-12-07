@@ -1,5 +1,8 @@
 package com.lianglliu.filewise
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -7,10 +10,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,18 +25,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lianglliu.filewise.core.common.FwError
-import com.lianglliu.filewise.core.model.FormattingPreferences
+import com.lianglliu.filewise.core.common.FwResult
 import com.lianglliu.filewise.core.designsystem.FwErrorPanel
 import com.lianglliu.filewise.core.designsystem.R
+import com.lianglliu.filewise.core.designsystem.bodyText
+import com.lianglliu.filewise.core.designsystem.formatBytes
+import com.lianglliu.filewise.core.domain.security.SecurityScanResult
+import com.lianglliu.filewise.core.model.FormattingPreferences
 import com.lianglliu.filewise.core.model.RecentFileItem
 import com.lianglliu.filewise.core.model.ViewerType
 import com.lianglliu.filewise.feature.viewer.hex.HexViewerScreen
@@ -46,19 +59,24 @@ import com.lianglliu.filewise.feature.viewer.text.TextViewerActions
 import com.lianglliu.filewise.feature.viewer.text.TextViewerScreen
 import com.lianglliu.filewise.feature.viewer.text.TextViewerUiState
 import com.lianglliu.filewise.feature.viewer.text.TextViewerViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * URI 查看宿主：类型解析 → 记录最近列表 → 分发查看器；
- * 错误统一走 FwErrorPanel 并提供操作出路。
+ * URI 模式查看器宿主：
+ * - 单次 IPC 联合预检（安全扫描 + 类型判定 + 描述符读取）；
+ * - 全部状态使用 `rememberSaveable` 跨屏幕旋转保留，不重扫不丢降级模式；
+ * - 正确响应 `onForceDarkSystemBars`，确保图片查看器深色底上状态栏图标可读。
  */
 @Composable
 internal fun ViewerUriHost(
     uri: Uri,
+    sessionKey: String,
     wrapLines: Boolean,
     showLineNumbers: Boolean,
     tabSize: Int,
     onBack: () -> Unit,
+    onForceDarkSystemBars: (Boolean) -> Unit = {},
     formatting: FormattingPreferences = FormattingPreferences(tabSize = tabSize)
 ) {
     val context = LocalContext.current
@@ -66,80 +84,91 @@ internal fun ViewerUriHost(
     val container = app.container
     val scope = rememberCoroutineScope()
 
-    var resolvedType by remember { mutableStateOf<ViewerType?>(null) }
-    var resolveError by remember { mutableStateOf<FwError?>(null) }
-    var forceText by remember { mutableStateOf(false) }
-    var currentUriKey by remember { mutableStateOf(uri.toString()) }
-    val activeUri = Uri.parse(currentUriKey)
+    var currentUriKey by rememberSaveable(sessionKey) { mutableStateOf(uri.toString()) }
+    var resolvedTypeName by rememberSaveable(sessionKey) { mutableStateOf<String?>(null) }
+    var forceText by rememberSaveable(sessionKey) { mutableStateOf(false) }
+    var bypassedThreat by rememberSaveable(sessionKey) { mutableStateOf(false) }
+    var recordedRecentUri by rememberSaveable(sessionKey) { mutableStateOf<String?>(null) }
+    var resolveError by remember(sessionKey, currentUriKey) { mutableStateOf<FwError?>(null) }
 
-    // SAF 重新选取文件的动作出路
+    val resolvedType = resolvedTypeName?.let { runCatching { ViewerType.valueOf(it) }.getOrNull() }
+    val activeUri = remember(currentUriKey) { currentUriKey.toUri() }
+
+    val openDocContract = remember { ActivityResultContracts.OpenDocument() }
     val reopenPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = openDocContract
     ) { picked: Uri? ->
         if (picked != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Throwable) {}
-            resolvedType = null
+            takePersistableUriPermissionBestEffort(context.contentResolver, picked)
+            resolvedTypeName = null
             resolveError = null
             forceText = false
-            currentUriKey = picked.toString() // key 变化驱动重新解析
+            bypassedThreat = false
+            recordedRecentUri = null
+            currentUriKey = picked.toString()
         }
     }
 
-    LaunchedEffect(currentUriKey) {
+    LaunchedEffect(currentUriKey, resolvedTypeName, bypassedThreat) {
+        if (resolvedTypeName != null) return@LaunchedEffect
         resolveError = null
-        // 1. 安全扫描预检：严防伪装二进制可执行程序、已知病毒特征码（EICAR）及破坏性恶意脚本
-        val secResult = runCatching { container.fileRepository.scanSecurity(activeUri) }.getOrNull()
-        if (secResult is com.lianglliu.filewise.core.domain.security.SecurityScanResult.ThreatDetected) {
-            resolveError = secResult.toFwError()
-            return@LaunchedEffect
+        when (val inspected = container.fileRepository.inspectUri(activeUri)) {
+            is FwResult.Failure -> {
+                resolveError = inspected.error
+            }
+            is FwResult.Success -> {
+                val info = inspected.data
+                val secResult = info.securityResult
+                if (!bypassedThreat && secResult is SecurityScanResult.ThreatDetected) {
+                    resolveError = secResult.toFwError()
+                    return@LaunchedEffect
+                }
+                val finalType = if (bypassedThreat) ViewerType.HEX else info.viewerType
+                resolvedTypeName = finalType.name
+                if (recordedRecentUri != currentUriKey) {
+                    recordedRecentUri = currentUriKey
+                    scope.launch {
+                        try {
+                            container.recentFilesRepository.addRecent(
+                                RecentFileItem(
+                                    uriString = activeUri.toString(),
+                                    displayName = info.descriptor.displayName,
+                                    sizeBytes = info.descriptor.sizeBytes,
+                                    viewerType = finalType,
+                                    timestamp = System.currentTimeMillis()
+                                )
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+            }
         }
+    }
 
-        val res = runCatching { container.fileRepository.resolveViewerType(activeUri) }
-        val type = res.getOrNull()
-        if (type != null) {
-            resolvedType = type
-            scope.launch {
-                try {
-                    val descriptor = container.fileRepository.getDescriptor(activeUri)
-                    container.recentFilesRepository.addRecent(
-                        RecentFileItem(
-                            uriString = activeUri.toString(),
-                            displayName = descriptor.displayName,
-                            sizeBytes = descriptor.sizeBytes,
-                            viewerType = type,
-                            timestamp = System.currentTimeMillis()
-                        )
-                    )
-                } catch (_: Throwable) {}
-            }
-        } else {
-            val ex = res.exceptionOrNull()
-            resolveError = when (ex) {
-                is SecurityException -> FwError.UriExpired
-                is java.io.FileNotFoundException -> FwError.NotFound()
-                else -> FwError.Io(ex?.message)
-            }
-        }
+    LaunchedEffect(resolvedType, resolveError) {
+        onForceDarkSystemBars(resolveError == null && resolvedType == ViewerType.IMAGE)
     }
 
     when {
         resolveError != null -> {
             val isThreat = resolveError is FwError.SecurityThreat
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 FwErrorPanel(error = resolveError!!, modifier = Modifier.weight(1f)) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp))
+                    Spacer(Modifier.padding(8.dp))
                     if (isThreat) {
                         Button(
                             onClick = {
-                                resolvedType = ViewerType.HEX
+                                bypassedThreat = true
+                                resolvedTypeName = ViewerType.HEX.name
                                 resolveError = null
                             }
                         ) {
                             Text(stringResource(R.string.action_open_safe_hex))
                         }
-                        androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp))
+                        Spacer(Modifier.padding(4.dp))
                         OutlinedButton(onClick = onBack) {
                             Text(stringResource(R.string.action_back))
                         }
@@ -147,7 +176,7 @@ internal fun ViewerUriHost(
                         Button(onClick = { reopenPicker.launch(arrayOf("*/*")) }) {
                             Text(stringResource(R.string.home_open_file))
                         }
-                        androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp))
+                        Spacer(Modifier.padding(4.dp))
                         OutlinedButton(onClick = onBack) {
                             Text(stringResource(R.string.action_back))
                         }
@@ -159,35 +188,40 @@ internal fun ViewerUriHost(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
         resolvedType == ViewerType.JSON && !forceText -> {
-            val vm: JsonViewerViewModel = viewModel(
-                key = currentUriKey,
-                factory = JsonViewerViewModel.provideFactory(
+            val vmKey = "$sessionKey:json:$currentUriKey"
+            val factory = remember(vmKey, container) {
+                JsonViewerViewModel.provideFactory(
                     uri = activeUri,
                     initialRawJson = null,
                     fileRepository = container.fileRepository,
                     dispatchers = container.dispatchers,
-                    initialTitle = activeUri.lastPathSegment ?: ""
+                    initialTitle = activeUri.lastPathSegment ?: "",
+                    limits = container.limits
                 )
-            )
+            }
+            val vm: JsonViewerViewModel = viewModel(key = vmKey, factory = factory)
             RenderJsonViewerState(
                 uiState = vm.uiState.collectAsStateWithLifecycle().value,
                 vm = vm,
                 tabSize = tabSize,
+                wrapLines = wrapLines,
+                showLineNumbers = showLineNumbers,
                 onBack = onBack,
                 onViewAsText = { forceText = true },
                 formatting = formatting
             )
         }
         resolvedType == ViewerType.IMAGE -> {
-            val vm: ImageViewerViewModel = viewModel(
-                key = currentUriKey,
-                factory = ImageViewerViewModel.provideFactory(
+            val vmKey = "$sessionKey:image:$currentUriKey"
+            val factory = remember(vmKey, container) {
+                ImageViewerViewModel.provideFactory(
                     uri = activeUri,
                     fileRepository = container.fileRepository,
                     dispatchers = container.dispatchers,
                     limits = container.limits
                 )
-            )
+            }
+            val vm: ImageViewerViewModel = viewModel(key = vmKey, factory = factory)
             val imgState by vm.uiState.collectAsStateWithLifecycle()
             when (val state = imgState) {
                 is ImageViewerUiState.Loading -> {
@@ -197,7 +231,8 @@ internal fun ViewerUriHost(
                     ImageViewerScreen(uiState = state, onBack = onBack)
                 }
                 is ImageViewerUiState.Error -> {
-                    Column(Modifier.fillMaxSize()) {
+                    LaunchedEffect(Unit) { onForceDarkSystemBars(false) }
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         FwErrorPanel(error = state.error, modifier = Modifier.weight(1f))
                         OutlinedButton(onClick = onBack, modifier = Modifier.padding(16.dp)) {
                             Text(stringResource(R.string.action_back))
@@ -207,15 +242,16 @@ internal fun ViewerUriHost(
             }
         }
         resolvedType == ViewerType.HEX -> {
-            val vm: HexViewerViewModel = viewModel(
-                key = currentUriKey,
-                factory = HexViewerViewModel.provideFactory(
+            val vmKey = "$sessionKey:hex:$currentUriKey"
+            val factory = remember(vmKey, container) {
+                HexViewerViewModel.provideFactory(
                     uri = activeUri,
                     fileRepository = container.fileRepository,
                     dispatchers = container.dispatchers,
                     limits = container.limits
                 )
-            )
+            }
+            val vm: HexViewerViewModel = viewModel(key = vmKey, factory = factory)
             val hexState by vm.uiState.collectAsStateWithLifecycle()
             when (val state = hexState) {
                 is HexViewerUiState.Loading -> {
@@ -230,7 +266,7 @@ internal fun ViewerUriHost(
                     )
                 }
                 is HexViewerUiState.Error -> {
-                    Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         FwErrorPanel(error = state.error, modifier = Modifier.weight(1f))
                         OutlinedButton(onClick = onBack, modifier = Modifier.padding(16.dp)) {
                             Text(stringResource(R.string.action_back))
@@ -240,9 +276,9 @@ internal fun ViewerUriHost(
             }
         }
         else -> {
-            val vm: TextViewerViewModel = viewModel(
-                key = currentUriKey,
-                factory = TextViewerViewModel.provideFactory(
+            val vmKey = "$sessionKey:text:$currentUriKey"
+            val factory = remember(vmKey, container) {
+                TextViewerViewModel.provideFactory(
                     uri = activeUri,
                     initialText = null,
                     initialTitle = "",
@@ -251,7 +287,8 @@ internal fun ViewerUriHost(
                     limits = container.limits,
                     charsetDetector = container.charsetDetector
                 )
-            )
+            }
+            val vm: TextViewerViewModel = viewModel(key = vmKey, factory = factory)
             RenderTextViewerState(
                 uiState = vm.uiState.collectAsStateWithLifecycle().value,
                 vm = vm,
@@ -269,33 +306,34 @@ internal fun RenderJsonViewerState(
     uiState: JsonViewerUiState,
     vm: JsonViewerViewModel,
     tabSize: Int,
+    wrapLines: Boolean = true,
+    showLineNumbers: Boolean = true,
     onBack: () -> Unit,
     onViewAsText: (() -> Unit)? = null,
     formatting: FormattingPreferences = FormattingPreferences(tabSize = tabSize)
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as FileWiseApplication
     val container = app.container
     val scope = rememberCoroutineScope()
     val savedToast = stringResource(R.string.toast_saved)
+    val saveAsHintToast = stringResource(R.string.err_save_permission_denied)
 
+    val createJsonDocContract = remember { ActivityResultContracts.CreateDocument("application/json") }
     val saveAsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = createJsonDocContract
     ) { pickedUri: Uri? ->
         if (pickedUri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    pickedUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            } catch (_: Throwable) {}
+            takePersistableUriPermissionBestEffort(context.contentResolver, pickedUri)
 
             vm.saveToUri(
                 newUri = pickedUri,
+                formatting = formatting,
                 onSuccess = {
                     Toast.makeText(context, savedToast, Toast.LENGTH_SHORT).show()
                     scope.launch {
-                        runCatching {
+                        try {
                             val desc = container.fileRepository.getDescriptor(pickedUri)
                             container.recentFilesRepository.addRecent(
                                 RecentFileItem(
@@ -306,11 +344,19 @@ internal fun RenderJsonViewerState(
                                     timestamp = System.currentTimeMillis()
                                 )
                             )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
                         }
                     }
                 },
                 onFailure = { error ->
-                    Toast.makeText(context, context.getString(R.string.toast_save_failed, error), Toast.LENGTH_SHORT).show()
+                    val detail = error.bodyText().asString(context)
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.toast_save_failed, detail),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             )
         }
@@ -329,18 +375,34 @@ internal fun RenderJsonViewerState(
                 isTreeMode = uiState.isTreeMode,
                 onSetTreeMode = { vm.setDisplayMode(it) },
                 isEditing = uiState.isEditing,
+                isSaving = uiState.isSaving,
+                isDirty = uiState.isDirty,
+                canEdit = uiState.canEdit,
+                canPrettyFormat = uiState.canPrettyFormat,
+                editError = uiState.editError,
+                wrapLines = wrapLines,
+                showLineNumbers = showLineNumbers,
                 onToggleEdit = { vm.toggleEditMode(it) },
+                onDiscardEdit = { vm.discardEdit() },
+                onDismissEditError = { vm.dismissEditError() },
                 onTextChange = { vm.updateRawText(it) },
                 onSave = {
                     if (!vm.hasFileUri()) {
                         saveAsLauncher.launch(vm.getSuggestedFileName())
                     } else {
                         vm.saveContent(
+                            formatting = formatting,
                             onSuccess = { Toast.makeText(context, savedToast, Toast.LENGTH_SHORT).show() },
                             onFailure = { error ->
-                                Toast.makeText(context, context.getString(R.string.toast_save_failed, error), Toast.LENGTH_SHORT).show()
+                                val detail = error.bodyText().asString(context)
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.toast_save_failed, detail),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             },
                             onNeedSaveAs = {
+                                Toast.makeText(context, saveAsHintToast, Toast.LENGTH_SHORT).show()
                                 saveAsLauncher.launch(vm.getSuggestedFileName())
                             }
                         )
@@ -354,12 +416,12 @@ internal fun RenderJsonViewerState(
             )
         }
         is JsonViewerUiState.Error -> {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 FwErrorPanel(error = uiState.error, modifier = Modifier.weight(1f)) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp))
+                    Spacer(Modifier.padding(8.dp))
                     if (onViewAsText != null &&
                         (uiState.error is FwError.JsonSyntax || uiState.error is FwError.JsonTooDeep ||
-                         uiState.error is FwError.TooLarge || uiState.error is FwError.OutOfMemory)
+                            uiState.error is FwError.TooLarge || uiState.error is FwError.OutOfMemory)
                     ) {
                         Button(onClick = { onViewAsText() }) {
                             Text(stringResource(R.string.action_open_as_text))
@@ -384,23 +446,28 @@ internal fun RenderTextViewerState(
     formatting: FormattingPreferences = FormattingPreferences()
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as FileWiseApplication
     val container = app.container
     val scope = rememberCoroutineScope()
     val savedToast = stringResource(R.string.toast_saved)
+    val saveAsHintToast = stringResource(R.string.err_save_permission_denied)
     val copiedToast = stringResource(R.string.toast_copied)
-    val tooLargeToast = stringResource(R.string.err_too_large_title)
+    val capFormatted = remember { formatBytes(TextViewerViewModel.SAFE_IPC_TEXT_MAX_BYTES) }
+    val copyTooLargeToast = stringResource(R.string.toast_content_too_large_copy, capFormatted)
+    val shareTooLargeToast = stringResource(R.string.toast_content_too_large_share, capFormatted)
 
+    val resolvedMime = when (uiState) {
+        is TextViewerUiState.Ready -> remember(uiState.title) { vm.getMimeType() }
+        is TextViewerUiState.Editing -> remember(uiState.title) { vm.getMimeType() }
+        else -> "text/plain"
+    }
+    val createDocContract = remember(resolvedMime) { ActivityResultContracts.CreateDocument(resolvedMime) }
     val saveAsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(vm.getMimeType())
+        contract = createDocContract
     ) { pickedUri: Uri? ->
         if (pickedUri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    pickedUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            } catch (_: Throwable) {}
+            takePersistableUriPermissionBestEffort(context.contentResolver, pickedUri)
 
             vm.saveToUri(
                 newUri = pickedUri,
@@ -408,7 +475,7 @@ internal fun RenderTextViewerState(
                 onSuccess = {
                     Toast.makeText(context, savedToast, Toast.LENGTH_SHORT).show()
                     scope.launch {
-                        runCatching {
+                        try {
                             val desc = container.fileRepository.getDescriptor(pickedUri)
                             container.recentFilesRepository.addRecent(
                                 RecentFileItem(
@@ -419,11 +486,19 @@ internal fun RenderTextViewerState(
                                     timestamp = System.currentTimeMillis()
                                 )
                             )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
                         }
                     }
                 },
                 onFailure = { error ->
-                    Toast.makeText(context, context.getString(R.string.toast_save_failed, error), Toast.LENGTH_SHORT).show()
+                    val detail = error.bodyText().asString(context)
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.toast_save_failed, detail),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             )
         }
@@ -437,17 +512,56 @@ internal fun RenderTextViewerState(
                 formatting = formatting,
                 onSuccess = { Toast.makeText(context, savedToast, Toast.LENGTH_SHORT).show() },
                 onFailure = { error ->
-                    Toast.makeText(context, context.getString(R.string.toast_save_failed, error), Toast.LENGTH_SHORT).show()
+                    val detail = error.bodyText().asString(context)
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.toast_save_failed, detail),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 },
                 onNeedSaveAs = {
+                    Toast.makeText(context, saveAsHintToast, Toast.LENGTH_SHORT).show()
                     saveAsLauncher.launch(vm.getSuggestedFileName())
                 }
             )
         }
     }
 
+    fun safeCopyText(text: String) {
+        if (text.length.toLong() > TextViewerViewModel.SAFE_IPC_TEXT_MAX_BYTES) {
+            Toast.makeText(context, copyTooLargeToast, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ok = runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
+        }.isSuccess
+        Toast.makeText(context, if (ok) copiedToast else copyTooLargeToast, Toast.LENGTH_SHORT).show()
+    }
+
+    fun safeShareText(text: String) {
+        if (text.length.toLong() > TextViewerViewModel.SAFE_IPC_TEXT_MAX_BYTES) {
+            Toast.makeText(context, shareTooLargeToast, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ok = runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                putExtra(Intent.EXTRA_TEXT, text)
+                type = "text/plain"
+            }
+            context.startActivity(Intent.createChooser(sendIntent, null))
+        }.isSuccess
+        if (!ok) {
+            Toast.makeText(context, shareTooLargeToast, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     when (uiState) {
-        is TextViewerUiState.Loading, is TextViewerUiState.Indexing, is TextViewerUiState.Ready -> {
+        is TextViewerUiState.Loading,
+        is TextViewerUiState.Indexing,
+        is TextViewerUiState.Ready,
+        is TextViewerUiState.Editing -> {
+            // 单一调用点承载全部非错误状态，进出编辑态保留 LazyListState 与搜索栏状态
             TextViewerScreen(
                 uiState = uiState,
                 actions = TextViewerActions(
@@ -466,60 +580,24 @@ internal fun RenderTextViewerState(
                     onMinifyReady = { vm.minifyReady() },
                     onToggleSpecialMode = { vm.setSpecialModeActive(it) },
                     onCopyAll = {
-                        vm.copyAll(
-                            onSuccess = { text ->
-                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                    as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(
-                                    android.content.ClipData.newPlainText("text", text)
-                                )
-                                Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
-                            },
-                            onFailure = { Toast.makeText(context, tooLargeToast, Toast.LENGTH_SHORT).show() }
-                        )
-                    },
-                    onShare = {
-                        vm.share(
-                            onSuccess = { text ->
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    putExtra(Intent.EXTRA_TEXT, text)
-                                    type = "text/plain"
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, null))
-                            },
-                            onFailure = { Toast.makeText(context, tooLargeToast, Toast.LENGTH_SHORT).show() }
-                        )
-                    },
-                    onBack = onBack
-                ),
-                wrapLines = wrapLines,
-                showLineNumbers = showLineNumbers
-            )
-        }
-        is TextViewerUiState.Editing -> {
-            TextViewerScreen(
-                uiState = uiState,
-                actions = TextViewerActions(
-                    loadPage = { emptyList() },
-                    onCancelEdit = { vm.cancelEdit() },
-                    onEditTextChange = { vm.updateEditText(it) },
-                    onSaveEdit = handleSaveEdit,
-                    onFormatEdit = { vm.formatEdit() },
-                    onMinifyEdit = { vm.minifyEdit() },
-                    onCopyAll = {
-                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                            as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(
-                            android.content.ClipData.newPlainText("text", uiState.text)
-                        )
-                        Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
-                    },
-                    onShare = {
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            putExtra(Intent.EXTRA_TEXT, uiState.text)
-                            type = "text/plain"
+                        if (uiState is TextViewerUiState.Editing) {
+                            safeCopyText(uiState.text)
+                        } else {
+                            vm.copyAll(
+                                onSuccess = ::safeCopyText,
+                                onFailure = { Toast.makeText(context, copyTooLargeToast, Toast.LENGTH_SHORT).show() }
+                            )
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, null))
+                    },
+                    onShare = {
+                        if (uiState is TextViewerUiState.Editing) {
+                            safeShareText(uiState.text)
+                        } else {
+                            vm.share(
+                                onSuccess = ::safeShareText,
+                                onFailure = { Toast.makeText(context, shareTooLargeToast, Toast.LENGTH_SHORT).show() }
+                            )
+                        }
                     },
                     onBack = onBack
                 ),
@@ -529,14 +607,14 @@ internal fun RenderTextViewerState(
         }
         is TextViewerUiState.Error -> {
             val isThreat = uiState.error is FwError.SecurityThreat
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 FwErrorPanel(error = uiState.error, modifier = Modifier.weight(1f)) {
                     if (isThreat) {
-                        androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp))
+                        Spacer(Modifier.padding(8.dp))
                         Text(
                             text = stringResource(R.string.security_badge_offline),
-                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

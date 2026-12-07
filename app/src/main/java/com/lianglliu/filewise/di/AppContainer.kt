@@ -35,7 +35,10 @@ class DefaultAppContainer(
     override val dispatchers: DispatcherProvider by lazy { DefaultDispatcherProvider() }
 
     override val fileDataSource: FileDataSource by lazy {
-        ContentResolverFileDataSource(appContext.contentResolver)
+        ContentResolverFileDataSource(
+            contentResolver = appContext.contentResolver,
+            appDataDir = appContext.dataDir
+        )
     }
 
     override val fileTypeResolver: FileTypeResolver by lazy { FileTypeResolver() }

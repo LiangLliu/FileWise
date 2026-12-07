@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- 全局禁止云备份 -->
+        <!-- 显式排除全部域，确保 Android 12+ 云备份绝不备份任何应用私有数据 -->
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
-        <!-- 全局禁止设备迁移传输 -->
+        <!-- 显式排除全部域，确保 Android 12+ 设备间迁移（D2D）不传输近期文件 URI 与偏好 -->
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
     </device-transfer>
 </data-extraction-rules>

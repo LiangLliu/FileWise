@@ -1,5 +1,6 @@
 package com.lianglliu.filewise
 
+import com.lianglliu.filewise.core.designsystem.icons.FwIcons
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
@@ -35,15 +34,21 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lianglliu.filewise.core.designsystem.R
+import com.lianglliu.filewise.core.designsystem.formatBytes
+import com.lianglliu.filewise.core.model.Limits
 import com.lianglliu.filewise.feature.recent.RecentScreen
 import com.lianglliu.filewise.feature.recent.RecentViewModel
 
@@ -51,18 +56,21 @@ import com.lianglliu.filewise.feature.recent.RecentViewModel
 @Composable
 fun MainHomeScreen(
     recentViewModel: RecentViewModel,
+    limits: Limits,
     onOpenSettings: () -> Unit,
     onOpenUri: (Uri) -> Unit,
     onOpenSample: (name: String, content: String, isJson: Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val recentFiles by recentViewModel.recentFiles.collectAsStateWithLifecycle(emptyList())
-    // 组合期解析文案：配置（语言）变化时随重组自动更新，避免回调中读到陈旧资源
+    val isRecentLoading by recentViewModel.isLoading.collectAsStateWithLifecycle(true)
     val clipboardEmptyToast = stringResource(R.string.toast_clipboard_empty)
     val clipboardTitle = stringResource(R.string.clipboard_title)
 
+    val openDocContract = remember { ActivityResultContracts.OpenDocument() }
     val openFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = openDocContract
     ) { uri: Uri? ->
         if (uri != null) onOpenUri(uri)
     }
@@ -95,28 +103,41 @@ fun MainHomeScreen(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = runCatching { clipboard.primaryClip }.getOrNull()
                         val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
-                        if (!text.isNullOrBlank()) {
-                            val trimmed = text.trimStart()
-                            val isJson = trimmed.startsWith("{") || trimmed.startsWith("[")
-                            onOpenSample(clipboardTitle, text, isJson)
-                        } else {
+                        if (text.isNullOrBlank()) {
                             Toast.makeText(context, clipboardEmptyToast, Toast.LENGTH_SHORT).show()
+                        } else {
+                            val isJson = SamplePayloadHolder.isJsonLike(text)
+                            val cap = if (isJson) limits.jsonTreeMax else limits.textFullLoadMax
+                            if (text.length.toLong() * 2L > cap) {
+                                val msg = resources.getString(R.string.toast_clipboard_too_large, formatBytes(cap))
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            } else {
+                                onOpenSample(clipboardTitle, text, isJson)
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.ContentPaste, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.home_paste_clipboard), maxLines = 1)
+                    Icon(FwIcons.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.home_paste_clipboard),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 OutlinedButton(
                     onClick = { openFileLauncher.launch(arrayOf("*/*")) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.home_open_file), maxLines = 1)
+                    Icon(FwIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.home_open_file),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -129,8 +150,7 @@ fun MainHomeScreen(
             ) {
                 SuggestionChip(
                     onClick = {
-                        val sampleJson = SAMPLE_JSON
-                        onOpenSample("sample.json", sampleJson, true)
+                        onOpenSample("sample.json", SAMPLE_JSON, true)
                     },
                     label = { Text(stringResource(R.string.sample_json_title)) }
                 )
@@ -184,8 +204,12 @@ fun MainHomeScreen(
 
             RecentScreen(
                 recentFiles = recentFiles,
-                onOpenFile = { item -> onOpenUri(Uri.parse(item.uriString)) },
-                onRemoveFile = { item -> recentViewModel.removeRecent(item.uriString) },
+                isLoading = isRecentLoading,
+                onOpenFile = { item -> onOpenUri(item.uriString.toUri()) },
+                onRemoveFile = { item ->
+                    releasePersistableUriPermissionBestEffort(context.contentResolver, item.uriString.toUri())
+                    recentViewModel.removeRecent(item.uriString)
+                },
                 modifier = Modifier.weight(1f)
             )
         }

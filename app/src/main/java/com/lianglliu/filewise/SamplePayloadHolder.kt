@@ -1,13 +1,13 @@
 package com.lianglliu.filewise
 
+import java.util.concurrent.atomic.AtomicReference
+
 /**
- * 进程内示例/剪贴板内容桥。
+ * 进程内示例/剪贴板内容桥（原子单次消费）。
  *
  * Intent extra 受 Binder 事务 ~1MB 上限约束，直接携带大文本会在
  * startActivity 时抛 TransactionTooLargeException；改走进程内存单例，
- * ViewerActivity 在 onCreate 时消费一次。
- *
- * 进程死亡后载荷丢失（示例与剪贴板均为会话级数据，可接受）。
+ * ViewerActivity 仅在非 URI 启动时消费一次。
  */
 object SamplePayloadHolder {
 
@@ -17,13 +17,40 @@ object SamplePayloadHolder {
         val isJson: Boolean
     )
 
-    @Volatile
-    private var pending: SamplePayload? = null
+    private val pending = AtomicReference<SamplePayload?>(null)
 
     fun publish(payload: SamplePayload) {
-        pending = payload
+        pending.set(payload)
     }
 
-    /** 仅在 Activity 首次创建时调用一次；配置旋转等重建复用 Activity 字段中的副本。 */
-    fun consume(): SamplePayload? = pending.also { pending = null }
+    /** 原子读取并清空，防止并发或多次消费。 */
+    fun consume(): SamplePayload? = pending.getAndSet(null)
+
+    /** 文本是否按 JSON 打开（避免把 INI `[section]` 或日志 `[2026-...]` 误判为 JSON）。 */
+    fun isJsonLike(text: String): Boolean {
+        val trimmed = text.removePrefix("\uFEFF").trim()
+        if (trimmed.length < 2) return false
+        val first = trimmed.first()
+        val last = trimmed.last()
+        if (!((first == '{' && last == '}') || (first == '[' && last == ']'))) return false
+        val rest = trimmed.drop(1).trimStart()
+        val second = rest.firstOrNull() ?: return false
+        return if (first == '{') {
+            second == '"' || second == '}'
+        } else {
+            when {
+                second == '{' || second == '[' || second == '"' || second == ']' -> true
+                rest.startsWith("true") || rest.startsWith("false") || rest.startsWith("null") -> true
+                second == '-' || second.isDigit() -> {
+                    // 拒绝日志时间戳如 `[2026-01-01]` / `[12:30:00]`
+                    val numMatch = JSON_NUMBER_PREFIX.find(rest) ?: return false
+                    val after = rest.getOrNull(numMatch.value.length)
+                    after == null || after == ',' || after == ']' || after.isWhitespace()
+                }
+                else -> false
+            }
+        }
+    }
+
+    private val JSON_NUMBER_PREFIX = Regex("""^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?""")
 }
