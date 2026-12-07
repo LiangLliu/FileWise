@@ -1,7 +1,8 @@
 package com.lianglliu.filewise.core.designsystem
 
 /**
- * 双向文本隔离（docs/04 §3.2）：用户内容（文件名等）可能含 RTL 字符，
- * 用 LRI...PDI 隔离后不会破坏整体 LTR 布局。LTR 场景下不可见、无副作用。
+ * 双向文本隔离（docs/02 & docs/04）：用户内容（文件名、JSON 键值等）可能含 RTL 字符，
+ * 使用 Unicode FSI (U+2068) ... PDI (U+2069) 根据内容首强字符独立隔离方向，
+ * 既保护整体布局不被破坏，又不扭曲原生 RTL 文件名显示。
  */
-fun String.bidiIsolate(): String = "\u2066$this\u2069"
+fun String.bidiIsolate(): String = "\u2068$this\u2069"

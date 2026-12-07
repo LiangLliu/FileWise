@@ -1,8 +1,8 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">FileWise</string>
 
     <!-- 主界面与输入 -->
-    <string name="home_paste_clipboard">从剪贴板粘贴解析</string>
+    <string name="home_paste_clipboard">剪贴板粘贴</string>
     <string name="home_open_file">打开本地文件</string>
     <string name="recent_title">最近打开</string>
     <string name="recent_empty_title">暂无最近文件</string>
@@ -10,6 +10,7 @@
     <string name="sample_json_title">体验示例 JSON</string>
     <string name="sample_log_title">体验示例日志</string>
     <string name="guide_set_default_title">如何设为系统默认打开方式</string>
+    <string name="guide_set_default_body">1. 在文件管理器或聊天工具中打开一个文件；\n2. 点「打开」并选择 FileWise；\n3. 选择「始终」，下次同类文件直接秒开。</string>
 
     <!-- 设置界面 -->
     <string name="settings_title">设置</string>
@@ -19,7 +20,6 @@
     <string name="settings_theme_light">浅色模式</string>
     <string name="settings_theme_dark">深色模式</string>
     <string name="settings_language">应用语言</string>
-    <string name="settings_language_desc">选择应用显示语言</string>
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_zh">简体中文</string>
@@ -30,24 +30,14 @@
     <string name="settings_text_title">文本与代码偏好</string>
     <string name="settings_text_section_display">显示与阅读</string>
     <string name="settings_text_section_formatting">排版与格式化</string>
-    <string name="settings_viewer_image_title">图片查看器</string>
-    <string name="settings_viewer_image_desc">安全降采样上限、缩放手势与透明棋盘背景</string>
-    <string name="settings_viewer_hex_title">十六进制分析器</string>
-    <string name="settings_viewer_hex_desc">字节列对齐、ASCII 映射与安全隔离分析</string>
-    <string name="settings_viewer_coming_soon">即将推出</string>
 
-    <string name="settings_section_editor">查看与编辑</string>
     <string name="settings_line_numbers">显示行号</string>
     <string name="settings_line_numbers_desc">在左侧边缘显示行号</string>
     <string name="settings_wrap_lines">自动换行</string>
     <string name="settings_wrap_lines_desc">自动折行适应屏幕宽度</string>
-    <string name="settings_tab_size">Tab 缩进空格数</string>
-    <string name="settings_tab_size_desc">%1$d 个空格</string>
 
-    <!-- File Formatting Settings -->
+    <!-- 文件格式化设置 -->
     <string name="settings_formatting_title">代码与文件格式化</string>
-    <string name="settings_formatting_entry">格式化排版规则</string>
-    <string name="settings_formatting_entry_desc">缩进、换行符、空白清理与各语言专属规范</string>
     <string name="settings_formatting_summary">%1$s · %2$s · %3$s</string>
 
     <string name="formatting_section_basic">基础排版与缩进</string>
@@ -55,15 +45,20 @@
     <string name="formatting_indent_style_spaces">空格 (Spaces)</string>
     <string name="formatting_indent_style_tabs">制表符 (Tabs)</string>
     <string name="formatting_tab_size">缩进空格数</string>
-    <string name="formatting_tab_size_desc">%1$d 空格</string>
+    <plurals name="formatting_tab_size_desc">
+        <item quantity="other">%1$d 空格</item>
+    </plurals>
     <string name="formatting_end_of_line">换行符规范 (EOL)</string>
     <string name="formatting_eol_lf">LF (\\n - Unix/macOS)</string>
     <string name="formatting_eol_crlf">CRLF (\\r\\n - Windows)</string>
     <string name="formatting_eol_preserve">保持原文件换行符</string>
+    <string name="formatting_eol_short_lf">LF</string>
+    <string name="formatting_eol_short_crlf">CRLF</string>
 
     <string name="formatting_section_whitespace">空白与空行清理</string>
     <string name="formatting_trim_trailing">清理行末多余空格</string>
     <string name="formatting_trim_trailing_desc">格式化时自动清除每行末尾的空白字符</string>
+    <string name="formatting_trim_off">保留行末空白</string>
     <string name="formatting_collapse_empty_lines">合并连续空行</string>
     <string name="formatting_collapse_empty_lines_desc">将连续多行空行自动合并为最多保留 1 行</string>
     <string name="formatting_insert_final_newline">文件末尾追加换行</string>
@@ -105,25 +100,49 @@
     <string name="settings_privacy_policy_desc">100% 离线安全、零数据收集声明</string>
     <string name="settings_license">开源许可协议</string>
     <string name="settings_license_desc">Apache License 2.0</string>
-    <string name="settings_about_desc">版本 1.0.0 • 100% 离线 • 自由开源</string>
+    <string name="settings_about_desc">版本 %1$s • 100%% 离线 • 自由开源</string>
 
     <!-- 查看器动作 -->
-    <string name="action_copy_all">复制全文</string>
     <string name="action_share">分享</string>
     <string name="action_search">搜索</string>
+    <string name="action_close_search">关闭搜索</string>
     <string name="action_format">格式化</string>
     <string name="action_minify">压缩</string>
     <string name="action_change_encoding">字符编码</string>
-    <string name="action_reopen_picker">重新选取文件</string>
-    <string name="action_jump_to_error">定位到错误位置</string>
     <string name="action_open_as_text">降级为文本模式</string>
-    <string name="action_open_as_hex">以 Hex 模式查看</string>
     <string name="action_edit">编辑</string>
     <string name="action_save">保存</string>
     <string name="action_save_as">另存为</string>
     <string name="action_close_edit">退出编辑</string>
+    <string name="action_settings">设置</string>
+    <string name="action_back">返回</string>
+    <string name="action_copy">复制</string>
+    <string name="action_more">更多选项</string>
+    <string name="action_remove">删除 %1$s</string>
+    <string name="action_previous_match">上一个匹配</string>
+    <string name="action_next_match">下一个匹配</string>
+    <string name="action_expand">展开</string>
+    <string name="action_collapse">折叠</string>
+    <string name="action_dismiss">关闭提示</string>
+    <string name="action_discard">放弃修改</string>
+    <string name="action_keep_editing">继续编辑</string>
+    <string name="action_open_safe_hex">以只读 16 进制模式安全隔离分析</string>
+
+    <!-- 对话框与提示 -->
+    <string name="dialog_unsaved_title">有未保存的更改</string>
+    <string name="dialog_unsaved_body">当前有尚未保存的修改，确定要放弃并退出编辑吗？</string>
+    <string name="viewer_edit_title">编辑：%1$s</string>
     <string name="toast_copied">已复制到剪贴板</string>
     <string name="toast_saved">保存成功</string>
+    <string name="toast_clipboard_empty">剪贴板为空</string>
+    <string name="toast_clipboard_too_large">剪贴板内容超出安全上限（%1$s）</string>
+    <string name="toast_save_failed">保存失败：%1$s</string>
+    <string name="toast_recent_cleared">已清空全部最近打开记录</string>
+    <string name="toast_content_too_large_copy">内容过大，无法直接复制到剪贴板（上限 %1$s）</string>
+    <string name="toast_content_too_large_share">内容过大，无法以纯文本直接分享（上限 %1$s）</string>
+    <string name="toast_preview_too_large">文件过大无法渲染富文本预览，已自动展示流式文本</string>
+    <string name="toast_edit_too_large">文件超出安全编辑上限（%1$s）</string>
+    <string name="toast_file_truncated_cap">文件超出安全读取上限（%1$s），当前仅展示前部内容</string>
     <string name="err_save_permission_denied">当前文件为只读，请另存为新文件。</string>
 
     <!-- 错误呈现 -->
@@ -133,57 +152,69 @@
     <string name="err_uri_expired_body">该文件的临时授权已失效，请重新打开。</string>
     <string name="err_not_found_title">文件不存在</string>
     <string name="err_not_found_body">文件可能已被移动或删除。</string>
+    <string name="err_io_title">文件读写失败</string>
+    <string name="err_io_body">存储读写出现异常，请稍后重试。</string>
+    <string name="err_oom_title">内存不足</string>
+    <string name="err_oom_body">设备当前可用内存不足以处理此文件。</string>
     <string name="err_json_syntax_title">JSON 语法错误</string>
     <string name="err_json_syntax_body">第 %1$d 行，第 %2$d 列存在语法错误。</string>
     <string name="err_json_too_deep_title">JSON 嵌套过深</string>
-    <string name="err_json_too_deep_body">嵌套层级超过安全限制（%1$d 层），已降级为文本。</string>
+    <string name="err_json_too_deep_body">嵌套层级超过安全限制（%1$d 层），可切换为纯文本模式查看。</string>
     <string name="err_too_large_title">文件超出大小限制</string>
     <string name="err_too_large_body">文件大小（%1$s）超过安全上限（%2$s）。</string>
     <string name="err_decode_failed_title">字符解码异常</string>
     <string name="err_decode_failed_body">无法使用 %1$s 正常解码，请尝试切换编码。</string>
-
-    <!-- 查看器扩展（流式文本查看器） -->
-    <string name="action_settings">设置</string>
-    <string name="action_back">返回</string>
-    <string name="action_copy">复制</string>
-    <string name="action_expand_all">全部展开</string>
-    <string name="action_collapse_all">全部折叠</string>
-    <string name="action_more">更多选项</string>
-    <string name="toast_clipboard_empty">剪贴板为空</string>
-    <string name="toast_save_failed">保存失败：%1$s</string>
+    <string name="err_image_too_large_title">图片过大</string>
+    <string name="err_image_too_large_body">图片尺寸 %1$s 超过安全解码上限（%2$s）。</string>
+    <string name="err_unknown_title">出现异常</string>
+    <string name="err_unknown_body">无法显示该文件，请尝试重新打开。</string>
     <string name="err_no_file_selected">未选择文件，请先打开一个文件。</string>
+    <string name="err_security_threat_title">已拦截安全威胁文件</string>
+    <string name="err_security_threat_body">检测到该文件含有高危恶意特征（%1$s：%2$s）。为防止系统受潜在病毒或恶意代码感染，已自动拦截直接解析。FileWise 运行于 100%% 离线沙箱中，无网络与执行权限。</string>
+
+    <!-- 本地化安全威胁描述 -->
+    <string name="threat_desc_eicar">检测到反病毒行业标准测试病毒特征码 (EICAR)。</string>
+    <string name="threat_desc_destructive_wipe">检测到破坏系统根目录或全盘文件的极高危指令 (rm -rf /)。</string>
+    <string name="threat_desc_raw_disk_wipe">检测到对原始块设备进行零填充清空的破坏性指令 (dd to /dev/)。</string>
+    <string name="threat_desc_partition_format">检测到针对底层磁盘分区的强制格式化破坏性指令 (mkfs)。</string>
+    <string name="threat_desc_fork_bomb">检测到试图耗尽系统进程与内存资源的恶意 Fork 炸弹代码。</string>
+    <string name="threat_desc_reverse_shell_tcp">检测到尝试建立未经授权远程控制的 /dev/tcp 反弹 Shell 指令。</string>
+    <string name="threat_desc_reverse_shell_nc">检测到使用 Netcat 监听或反弹 Shell 的指令 (nc -e /bin/sh)。</string>
+    <string name="threat_desc_system_remount_rw">检测到试图将 /system 系统分区重新挂载为可读写的高危指令。</string>
+    <string name="threat_desc_tmp_priv_esc">检测到修改 /data/local/tmp 提权执行权限的高危指令。</string>
+    <string name="threat_desc_disguised_elf">检测到伪装为文本的 ELF 原生二进制可执行程序或共享库。</string>
+    <string name="threat_desc_disguised_dex">检测到伪装为文本的 Android Dalvik/ART 可执行字节码文件。</string>
+    <string name="threat_desc_disguised_pe">检测到伪装为文本的 Windows PE 可执行程序或动态链接库。</string>
+    <string name="threat_desc_disguised_macho">检测到伪装为文本的 Mach-O 原生可执行二进制文件。</string>
+    <string name="threat_desc_disguised_java_class">检测到伪装为文本的编译后 Java Class 字节码文件。</string>
+    <string name="threat_desc_disguised_apk_zip">检测到改名为文本后缀的 APK 安装包或 ZIP 归档包。</string>
+    <string name="threat_desc_null_byte_smuggling">文本头部检测到异常空字节 (0x00)，疑为伪装文本的二进制注入。</string>
+    <string name="threat_desc_obfuscated_binary_smuggling">文本头部非打印控制字符比例异常（高于 10%），疑为混淆二进制载荷。</string>
+
+    <!-- 查看器扩展 -->
     <string name="clipboard_title">剪贴板</string>
+    <string name="shared_text_title">分享的文本</string>
     <string name="search_hint">在文件中搜索</string>
     <string name="search_no_matches">无匹配结果</string>
     <string name="search_match_position">第 %1$d 个，共 %2$d 个</string>
-    <string name="search_overflow">匹配超过 %1$d 个，仅显示前一部分。</string>
+    <plurals name="search_overflow">
+        <item quantity="other">匹配超过 %1$d 个，仅显示前一部分。</item>
+    </plurals>
     <string name="search_scanning">正在搜索…</string>
     <string name="encoding_auto">自动检测</string>
     <string name="loading_indexing_percent">正在建立行索引… %1$d%%</string>
-    <string name="loading_indexing_lines">正在建立行索引… 已索引 %1$d 行</string>
-    <string name="err_unknown_title">出现异常</string>
-    <string name="err_unknown_body">无法显示该文件，请尝试重新打开。</string>
-    <string name="action_remove">删除 %1$s</string>
+    <plurals name="loading_indexing_lines">
+        <item quantity="other">正在建立行索引… 已索引 %1$d 行</item>
+    </plurals>
     <string name="viewer_empty_file">文件为空</string>
-    <string name="action_previous_match">上一个匹配</string>
-    <string name="action_next_match">下一个匹配</string>
-    <string name="a11y_lines_range">第 %1$d 至 %2$d 行</string>
-    <string name="sample_log_content">2026-08-20 22:00:00 [INFO] FileWise 已初始化。\n2026-08-20 22:00:01 [DEBUG] 流式行索引构建完成。\n2026-08-20 22:00:02 [INFO] 就绪。</string>
-    <string name="err_image_too_large_title">图片过大</string>
-    <string name="err_image_too_large_body">图片尺寸 %1$s 超过安全解码上限（%2$s 像素）。</string>
-    <string name="guide_set_default_body">1. 在文件管理器或聊天工具中打开一个文件；\n2. 点「打开」并选择 FileWise；\n3. 选择「始终」，下次同类文件直接秒开。</string>
+    <string name="sample_log_content" tools:ignore="TypographyDashes">2026-08-20 22:00:00 [INFO] FileWise 已初始化。\n2026-08-20 22:00:01 [DEBUG] 流式行索引构建完成。\n2026-08-20 22:00:02 [INFO] 就绪。</string>
     <string name="viewer_mode_tree">树形视图</string>
     <string name="viewer_mode_text">文本模式</string>
     <string name="viewer_mode_preview">预览视图</string>
     <string name="viewer_mode_table">表格视图</string>
-    <string name="action_expand">展开</string>
-    <string name="action_collapse">折叠</string>
-    <string name="viewer_editor_stats">%1$d 行 • %2$d 字符</string>
-    <string name="err_security_threat_title">已拦截安全威胁文件</string>
-    <string name="err_security_threat_body">检测到该文件含有高危恶意特征（%1$s：%2$s）。为防止系统受潜在病毒或恶意代码感染，已自动拦截直接解析。FileWise 运行于 100%% 离线沙箱中，无网络与执行权限。</string>
-    <string name="action_open_safe_hex">以只读 16 进制模式安全隔离分析</string>
-    <string name="security_badge_offline">100%% 离线沙箱安全保护</string>
+    <plurals name="viewer_editor_stats">
+        <item quantity="other">%1$d 行 • %2$d 字符</item>
+    </plurals>
+    <string name="security_badge_offline">100% 离线沙箱安全保护</string>
     <string name="csv_no_data">暂无表格数据</string>
-    <string name="action_dismiss">关闭提示</string>
-    <string name="toast_recent_cleared">已清空全部最近打开记录</string>
 </resources>

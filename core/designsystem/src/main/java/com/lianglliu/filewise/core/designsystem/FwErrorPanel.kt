@@ -1,14 +1,13 @@
 package com.lianglliu.filewise.core.designsystem
 
+import com.lianglliu.filewise.core.designsystem.icons.FwIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,10 +35,10 @@ fun FwErrorPanel(
         modifier = modifier.padding(24.dp)
     ) {
         Icon(
-            imageVector = if (isSecurity) Icons.Default.Shield else Icons.Default.ErrorOutline,
+            imageVector = if (isSecurity) FwIcons.Shield else FwIcons.ErrorOutline,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.height(if (isSecurity) 56.dp else 48.dp)
+            modifier = Modifier.size(if (isSecurity) 56.dp else 48.dp)
         )
         Spacer(Modifier.height(12.dp))
         Text(
