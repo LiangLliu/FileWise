@@ -6,9 +6,15 @@ import com.lianglliu.filewise.core.model.Limits
 
 class JsonLexer(
     private val maxDepth: Int = Limits.JSON_MAX_DEPTH,
-    private val maxNodes: Int = Limits.JSON_MAX_NODES
+    private val maxNodes: Int = Limits.JSON_MAX_NODES,
+    private val maxTokenChars: Int = Limits.DEFAULT.jsonMaxTokenBytes.toInt()
 ) {
 
+    /**
+     * 严格遵循 RFC 8259 的零递归 JSON 词法/语法分析器。
+     * 若输入包含 UTF-8 BOM（`\uFEFF`），仅将扫描起点前移 1 位而非裁剪原串，
+     * 确保 [JsonNodeStore] 中记录的所有切片偏移与调用方原始字符串严格对齐。
+     */
     fun parse(json: String): FwResult<JsonNodeStore> {
         val len = json.length
         if (len == 0) {
@@ -16,9 +22,9 @@ class JsonLexer(
         }
 
         val store = JsonNodeStore(minOf(len / 8 + 16, 65536))
-        var index = 0
+        var index = if (json[0] == '\uFEFF') 1 else 0
         var line = 1
-        var lineStartOffset = 0
+        var lineStartOffset = index
 
         fun column(): Int = index - lineStartOffset + 1
 
@@ -36,7 +42,103 @@ class JsonLexer(
             }
         }
 
+        fun scanStringEnd(): FwResult<Int> {
+            // 调用时 index 指向起始 '"'
+            val start = index
+            index++
+            while (index < len) {
+                val c = json[index]
+                if (c == '"') {
+                    val tokenLen = index - start + 1
+                    if (tokenLen > maxTokenChars) {
+                        return FwResult.Failure(FwError.TooLarge(tokenLen.toLong(), maxTokenChars.toLong()))
+                    }
+                    val endQuote = index
+                    index++
+                    return FwResult.Success(endQuote)
+                }
+                if (c < ' ') {
+                    return FwResult.Failure(
+                        FwError.JsonSyntax(line, column(), "Unescaped control character in string")
+                    )
+                }
+                if (c == '\\') {
+                    index++
+                    if (index >= len) {
+                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unterminated escape sequence"))
+                    }
+                    when (json[index]) {
+                        '"', '\\', '/', 'b', 'f', 'n', 'r', 't' -> index++
+                        'u' -> {
+                            if (index + 4 >= len) {
+                                return FwResult.Failure(
+                                    FwError.JsonSyntax(line, column(), "Incomplete unicode escape")
+                                )
+                            }
+                            for (k in 1..4) {
+                                if (!isHexDigit(json[index + k])) {
+                                    return FwResult.Failure(
+                                        FwError.JsonSyntax(line, column(), "Invalid hex digit in unicode escape")
+                                    )
+                                }
+                            }
+                            index += 5
+                        }
+                        else -> return FwResult.Failure(
+                            FwError.JsonSyntax(line, column(), "Invalid escape character '\\${json[index]}'")
+                        )
+                    }
+                } else {
+                    index++
+                }
+            }
+            return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unterminated string literal"))
+        }
+
+        fun scanNumberEnd(): FwResult<Int> {
+            val start = index
+            if (index < len && json[index] == '-') index++
+            if (index >= len) {
+                return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected digit after '-'"))
+            }
+            if (json[index] == '0') {
+                index++
+                if (index < len && json[index] in '0'..'9') {
+                    return FwResult.Failure(FwError.JsonSyntax(line, column(), "Leading zeros are not allowed"))
+                }
+            } else if (json[index] in '1'..'9') {
+                while (index < len && json[index] in '0'..'9') index++
+            } else {
+                return FwResult.Failure(FwError.JsonSyntax(line, column(), "Invalid number literal"))
+            }
+
+            if (index < len && json[index] == '.') {
+                index++
+                if (index >= len || json[index] !in '0'..'9') {
+                    return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected digit after '.'"))
+                }
+                while (index < len && json[index] in '0'..'9') index++
+            }
+
+            if (index < len && (json[index] == 'e' || json[index] == 'E')) {
+                index++
+                if (index < len && (json[index] == '+' || json[index] == '-')) index++
+                if (index >= len || json[index] !in '0'..'9') {
+                    return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected digit in exponent"))
+                }
+                while (index < len && json[index] in '0'..'9') index++
+            }
+
+            val tokenLen = index - start
+            if (tokenLen > maxTokenChars) {
+                return FwResult.Failure(FwError.TooLarge(tokenLen.toLong(), maxTokenChars.toLong()))
+            }
+            return FwResult.Success(index)
+        }
+
+        // 状态机：每个容器帧记录自身是否已包含元素，严格校验逗号与闭合符
         val stack = IntArray(maxDepth + 2)
+        val hasItems = BooleanArray(maxDepth + 2)
         var stackTop = -1
 
         skipWhitespace()
@@ -46,9 +148,10 @@ class JsonLexer(
 
         var rootId = -1
 
-        while (index < len) {
+        while (true) {
             skipWhitespace()
             if (index >= len) break
+
             if (rootId != -1 && stackTop < 0) {
                 return FwResult.Failure(
                     FwError.JsonSyntax(line, column(), "Unexpected trailing content after JSON value")
@@ -56,88 +159,92 @@ class JsonLexer(
             }
 
             val currentParent = if (stackTop >= 0) stack[stackTop] else -1
-            val currentDepth = stackTop + 1
+            var keyStart = -1
+            var keyEnd = -1
 
+            if (currentParent >= 0) {
+                val parentType = store.types[currentParent]
+                val c = json[index]
+                if (parentType == JsonNodeType.OBJECT.code) {
+                    if (c == '}') {
+                        store.valueEnds[currentParent] = index + 1
+                        index++
+                        stackTop--
+                        continue
+                    }
+                    if (hasItems[stackTop]) {
+                        if (c != ',') {
+                            return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected ',' or '}' in object"))
+                        }
+                        index++
+                        skipWhitespace()
+                        if (index >= len || json[index] == '}') {
+                            return FwResult.Failure(FwError.JsonSyntax(line, column(), "Trailing comma in object"))
+                        }
+                    } else if (c == ',') {
+                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unexpected leading ',' in object"))
+                    }
+
+                    if (index >= len || json[index] != '"') {
+                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected string key in object"))
+                    }
+                    keyStart = index + 1
+                    when (val endRes = scanStringEnd()) {
+                        is FwResult.Success -> keyEnd = endRes.data
+                        is FwResult.Failure -> return endRes
+                    }
+                    skipWhitespace()
+                    if (index >= len || json[index] != ':') {
+                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected ':' after key"))
+                    }
+                    index++
+                    skipWhitespace()
+                    if (index >= len) {
+                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected value after ':'"))
+                    }
+                } else if (parentType == JsonNodeType.ARRAY.code) {
+                    if (c == ']') {
+                        store.valueEnds[currentParent] = index + 1
+                        index++
+                        stackTop--
+                        continue
+                    }
+                    if (hasItems[stackTop]) {
+                        if (c != ',') {
+                            return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected ',' or ']' in array"))
+                        }
+                        index++
+                        skipWhitespace()
+                        if (index >= len || json[index] == ']') {
+                            return FwResult.Failure(FwError.JsonSyntax(line, column(), "Trailing comma in array"))
+                        }
+                    } else if (c == ',') {
+                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unexpected leading ',' in array"))
+                    }
+                }
+            }
+
+            if (index >= len) {
+                return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unexpected end of input"))
+            }
+
+            val currentDepth = stackTop + 1
             if (currentDepth > maxDepth) {
                 return FwResult.Failure(FwError.JsonTooDeep(maxDepth))
             }
 
-            var keyStart = -1
-            var keyEnd = -1
-
-            if (currentParent >= 0 && store.types[currentParent] == JsonNodeType.OBJECT.code) {
-                val c = json[index]
-                if (c == '}') {
-                    index++
-                    stackTop--
-                    continue
-                }
-                if (c == ',') {
-                    index++
-                    skipWhitespace()
-                }
-                if (index >= len || json[index] != '"') {
-                    return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected string key in object"))
-                }
-                keyStart = index + 1
-                index++
-                while (index < len && json[index] != '"') {
-                    if (json[index] == '\\') index++
-                    index++
-                }
-                if (index >= len) return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unterminated string key"))
-                keyEnd = index
-                index++
-                skipWhitespace()
-                if (index >= len || json[index] != ':') {
-                    return FwResult.Failure(FwError.JsonSyntax(line, column(), "Expected ':' after key"))
-                }
-                index++
-                skipWhitespace()
-            } else if (currentParent >= 0 && store.types[currentParent] == JsonNodeType.ARRAY.code) {
-                val c = json[index]
-                if (c == ']') {
-                    index++
-                    stackTop--
-                    continue
-                }
-                if (c == ',') {
-                    index++
-                    skipWhitespace()
-                }
-            }
-
-            if (index >= len) break
-            val char = json[index]
+            val ch = json[index]
             val valueStart = index
-
-            val nodeType = when (char) {
+            val nodeType = when (ch) {
                 '{' -> JsonNodeType.OBJECT
                 '[' -> JsonNodeType.ARRAY
                 '"' -> JsonNodeType.STRING
                 't', 'f' -> JsonNodeType.BOOLEAN
                 'n' -> JsonNodeType.NULL
                 '-', in '0'..'9' -> JsonNodeType.NUMBER
-                '}' -> {
-                    if (currentParent >= 0 && store.types[currentParent] == JsonNodeType.OBJECT.code) {
-                        index++
-                        stackTop--
-                        continue
-                    } else {
-                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unexpected '}'"))
-                    }
-                }
-                ']' -> {
-                    if (currentParent >= 0 && store.types[currentParent] == JsonNodeType.ARRAY.code) {
-                        index++
-                        stackTop--
-                        continue
-                    } else {
-                        return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unexpected ']'"))
-                    }
-                }
-                else -> return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unexpected character '$char'"))
+                else -> return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unexpected character '$ch'"))
             }
+
             if (store.size >= maxNodes) {
                 return FwResult.Failure(FwError.TooLarge(store.size.toLong(), maxNodes.toLong()))
             }
@@ -154,6 +261,7 @@ class JsonLexer(
             if (rootId == -1) rootId = nodeId
             if (currentParent >= 0) {
                 store.addChild(currentParent, nodeId)
+                hasItems[stackTop] = true
             }
 
             when (nodeType) {
@@ -161,16 +269,13 @@ class JsonLexer(
                     index++
                     stackTop++
                     stack[stackTop] = nodeId
+                    hasItems[stackTop] = false
                 }
                 JsonNodeType.STRING -> {
-                    index++
-                    while (index < len && json[index] != '"') {
-                        if (json[index] == '\\') index++
-                        index++
+                    when (val endRes = scanStringEnd()) {
+                        is FwResult.Success -> store.valueEnds[nodeId] = endRes.data + 1
+                        is FwResult.Failure -> return endRes
                     }
-                    if (index >= len) return FwResult.Failure(FwError.JsonSyntax(line, column(), "Unterminated string literal"))
-                    index++
-                    store.valueEnds[nodeId] = index
                 }
                 JsonNodeType.BOOLEAN -> {
                     if (json.startsWith("true", index)) {
@@ -191,10 +296,10 @@ class JsonLexer(
                     store.valueEnds[nodeId] = index
                 }
                 JsonNodeType.NUMBER -> {
-                    while (index < len && isNumberChar(json[index])) {
-                        index++
+                    when (val endRes = scanNumberEnd()) {
+                        is FwResult.Success -> store.valueEnds[nodeId] = endRes.data
+                        is FwResult.Failure -> return endRes
                     }
-                    store.valueEnds[nodeId] = index
                 }
             }
         }
@@ -206,6 +311,6 @@ class JsonLexer(
         return FwResult.Success(store)
     }
 
-    private fun isNumberChar(c: Char): Boolean =
-        c in '0'..'9' || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E'
+    private fun isHexDigit(c: Char): Boolean =
+        c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 }

@@ -108,38 +108,46 @@ class DefaultUserPreferencesRepository(
         }
         .flowOn(dispatchers.io)
 
+    private suspend fun safeEdit(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        try {
+            dataStore.edit(transform)
+        } catch (_: IOException) {
+            // 磁盘空间不足等瞬态 IO 错误不导致界面崩溃
+        }
+    }
+
     override suspend fun setThemeMode(mode: ThemeMode): Unit = withContext(dispatchers.io) {
-        dataStore.edit { preferences ->
+        safeEdit { preferences ->
             preferences[KEY_THEME_MODE] = mode.name
         }
     }
 
     override suspend fun setLanguage(language: AppLanguage): Unit = withContext(dispatchers.io) {
-        dataStore.edit { preferences ->
+        safeEdit { preferences ->
             preferences[KEY_LANGUAGE] = language.name
         }
     }
 
     override suspend fun setWrapLines(wrap: Boolean): Unit = withContext(dispatchers.io) {
-        dataStore.edit { preferences ->
+        safeEdit { preferences ->
             preferences[KEY_WRAP_LINES] = wrap
         }
     }
 
     override suspend fun setTabSize(tabSize: Int): Unit = withContext(dispatchers.io) {
-        dataStore.edit { preferences ->
+        safeEdit { preferences ->
             preferences[KEY_TAB_SIZE] = tabSize.coerceIn(1, 8)
         }
     }
 
     override suspend fun setShowLineNumbers(show: Boolean): Unit = withContext(dispatchers.io) {
-        dataStore.edit { preferences ->
+        safeEdit { preferences ->
             preferences[KEY_SHOW_LINE_NUMBERS] = show
         }
     }
 
     override suspend fun setFormattingPreferences(formatting: FormattingPreferences): Unit = withContext(dispatchers.io) {
-        dataStore.edit { preferences ->
+        safeEdit { preferences ->
             preferences[KEY_TAB_SIZE] = formatting.tabSize.coerceIn(1, 8)
             preferences[KEY_FORMAT_INDENT_STYLE] = formatting.indentStyle.name
             preferences[KEY_FORMAT_END_OF_LINE] = formatting.endOfLine.name

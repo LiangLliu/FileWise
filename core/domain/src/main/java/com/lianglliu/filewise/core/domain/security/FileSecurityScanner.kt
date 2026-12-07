@@ -1,6 +1,8 @@
 package com.lianglliu.filewise.core.domain.security
 
 import com.lianglliu.filewise.core.common.FwError
+import com.lianglliu.filewise.core.domain.charset.HeuristicCharsetDetector
+import com.lianglliu.filewise.core.domain.filetype.MagicBytes
 import java.util.Locale
 
 /**
@@ -18,6 +20,29 @@ enum class ThreatCategory {
 }
 
 /**
+ * 结构化威胁编码，供 UI 层按当前语言做本地化展示（领域层绝不硬编码特定自然语言文案）。
+ */
+enum class ThreatCode {
+    EICAR_SIGNATURE,
+    DESTRUCTIVE_WIPE,
+    RAW_DISK_WIPE,
+    PARTITION_FORMAT,
+    FORK_BOMB,
+    REVERSE_SHELL_TCP,
+    REVERSE_SHELL_NC,
+    SYSTEM_REMOUNT_RW,
+    TMP_PRIV_ESC,
+    DISGUISED_ELF,
+    DISGUISED_DEX,
+    DISGUISED_PE,
+    DISGUISED_MACHO,
+    DISGUISED_JAVA_CLASS,
+    DISGUISED_APK_ZIP,
+    NULL_BYTE_SMUGGLING,
+    OBFUSCATED_BINARY_SMUGGLING
+}
+
+/**
  * 安全扫描结果。
  */
 sealed interface SecurityScanResult {
@@ -28,13 +53,15 @@ sealed interface SecurityScanResult {
         val threatName: String,
         val description: String,
         val isDisguisedBinary: Boolean = false,
-        val matchedDetail: String? = null
+        val matchedDetail: String? = null,
+        val threatCode: ThreatCode? = null
     ) : SecurityScanResult {
         fun toFwError(): FwError.SecurityThreat = FwError.SecurityThreat(
             threatType = category.name,
             threatName = threatName,
             description = description,
-            isDisguisedBinary = isDisguisedBinary
+            isDisguisedBinary = isDisguisedBinary,
+            threatCode = threatCode?.name.orEmpty()
         )
     }
 }
@@ -44,55 +71,55 @@ sealed interface SecurityScanResult {
  *
  * 核心防御原则：
  * 1. 绝不执行任何用户输入或文件脚本（零执行通道）。
- * 2. 严防二进制可执行文件（ELF/DEX/PE/Mach-O/Class）通过改扩展名（如 .txt/.log/.json）伪装绕过检测。
- * 3. 严格识别反病毒标准特征码（EICAR）及破坏性清盘/Fork 炸弹/反弹 Shell 等已知高危载荷。
- * 4. 检测文本走私（空字节与二进制注入），防止内存越界或解析溢出。
+ * 2. 严防可执行二进制（ELF/DEX/PE/Mach-O/Class/APK）改扩展名为文本/JSON 伪装打开（对合法二进制后缀不误报）。
+ * 3. 识别完整 EICAR 标准测试特征码及破坏性清盘/Fork 炸弹/反弹 Shell 等高危载荷，严格词边界并避免 ReDoS。
+ * 4. 正确豁免带 BOM 与无 BOM 的合法 UTF-16 文本及 ANSI 终端日志（0x1B）。
  */
 class FileSecurityScanner {
 
     private val textExtensions = setOf(
         "txt", "log", "text", "nfo", "err", "out", "md", "markdown", "diff", "patch",
-        "json", "jsonl", "ndjson", "geojson", "xml", "html", "htm", "svg", "yaml", "yml",
+        "json", "jsonl", "ndjson", "geojson", "jsonc", "xml", "html", "htm", "svg", "yaml", "yml",
         "toml", "ini", "conf", "config", "properties", "csv", "tsv",
         "java", "kt", "kts", "groovy", "gradle", "scala", "js", "ts", "css", "py", "sh", "bash",
         "sql", "c", "cpp", "h", "hpp", "rs", "go", "swift", "dockerfile"
     )
 
-    // EICAR 标准测试病毒签名
+    // EICAR 标准测试病毒完整特征签名
     private val eicarSignature = "X5O!P%@AP[4\\PZX54(P^)7CC)7}\$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!\$H+H*"
 
-    // 高危恶意脚本正则
+    // 高危恶意脚本正则（严格词边界 + 有界量词防 ReDoS + 消除常见误报）
     private val destructiveWipeRegex = Regex(
-        """rm\s+(-[a-zA-Z]*[rf][a-zA-Z]*)\s+([/~*]|--no-preserve-root)(\s+|$)""",
+        """\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(?:/\*?|~(?:/\*?)?|--no-preserve-root)(?:\s+|$)""",
         RegexOption.IGNORE_CASE
     )
     private val diskWipeRegex = Regex(
-        """dd\s+if=/dev/(zero|urandom)\s+of=/dev/""",
+        """\bdd\s+if=/dev/(?:zero|urandom)\s+of=/dev/(?!null\b|zero\b)[a-zA-Z0-9/_-]+""",
         RegexOption.IGNORE_CASE
     )
     private val formatPartitionRegex = Regex(
-        """mkfs\.(ext[234]|vfat|ntfs|xfs)\s+/dev/""",
+        """\bmkfs\.(?:ext[234]|vfat|ntfs|xfs)\s+/dev/[a-zA-Z0-9/_-]+""",
         RegexOption.IGNORE_CASE
     )
     private val forkBombBashRegex = Regex(
         """:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:"""
     )
     private val forkBombNamedRegex = Regex(
-        """\w+\(\)\s*\{\s*\w+\s*\|\s*\w+\s*&\s*\}\s*;\s*\w+"""
+        """\b(\w+)\(\)\s*\{\s*\1\s*\|\s*\1\s*&\s*\}\s*;\s*\1\b"""
     )
     private val reverseShellDevTcpRegex = Regex(
-        """/dev/tcp/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/\d+"""
+        """/dev/tcp/[a-zA-Z0-9._-]+/\d{1,5}"""
     )
     private val reverseShellNcRegex = Regex(
-        """nc(\.traditional)?\s+.*-e\s+/bin/(ba)?sh""",
+        """\b(?:nc|ncat|netcat)(?:\.traditional)?\s+[^\n]{0,200}-e\s+/bin/(?:ba|da|z)?sh\b""",
         RegexOption.IGNORE_CASE
     )
     private val rootPartitionTamperRegex = Regex(
-        """mount\s+-o\s+remount,rw\s+/system""",
+        """\bmount\s+-o\s+remount,rw\s+/system\b""",
         RegexOption.IGNORE_CASE
     )
     private val rootTmpChmodRegex = Regex(
-        """chmod\s+(777|a\+x|u\+s)\s+/data/local/tmp""",
+        """\bchmod\s+(?:777|a\+x|u\+s)\s+/data/local/tmp""",
         RegexOption.IGNORE_CASE
     )
 
@@ -106,7 +133,7 @@ class FileSecurityScanner {
     ): SecurityScanResult {
         val ext = extractExtension(fileName)
 
-        // 1. 二进制魔数检查：严防各类可执行二进制伪装为文本
+        // 1. 二进制魔数检查：仅当文件声称为文本或无后缀时判定为“伪装可执行文件”
         if (headerBytes != null && headerBytes.isNotEmpty()) {
             val binaryCheck = checkDisguisedBinaries(headerBytes, ext)
             if (binaryCheck is SecurityScanResult.ThreatDetected) {
@@ -114,9 +141,12 @@ class FileSecurityScanner {
             }
         }
 
-        // 2. 文本特征与恶意载荷扫描（EICAR 病毒特征码、破坏性指令、反弹 Shell 等）
+        // 2. 文本特征与恶意载荷扫描（使用检测到的字符集解码，防止 UTF-16 绕过）
         val textToScan = textSample ?: if (headerBytes != null && headerBytes.isNotEmpty()) {
-            runCatching { String(headerBytes, Charsets.UTF_8) }.getOrNull()
+            runCatching {
+                val detected = HeuristicCharsetDetector().detect(headerBytes)
+                String(headerBytes, detected)
+            }.getOrNull()
         } else null
 
         if (!textToScan.isNullOrEmpty()) {
@@ -141,86 +171,89 @@ class FileSecurityScanner {
      * 仅扫描文本字符串内容（如剪贴板输入、示例文本或已加载内容）。
      */
     fun scanContent(text: String): SecurityScanResult {
-        // A. 行业标准 EICAR 病毒特征码检测
-        if (text.contains(eicarSignature, ignoreCase = true) ||
-            text.contains("EICAR-STANDARD-ANTIVIRUS-TEST-FILE", ignoreCase = true)) {
+        if (text.contains(eicarSignature, ignoreCase = true)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.VIRUS_SIGNATURE,
                 threatName = "EICAR-Standard-AV-Test",
-                description = "检测到反病毒行业标准测试病毒特征码 (EICAR)",
-                matchedDetail = "EICAR Signature Match"
+                description = "Detected standard EICAR antivirus test signature.",
+                matchedDetail = "EICAR Signature Match",
+                threatCode = ThreatCode.EICAR_SIGNATURE
             )
         }
 
-        // B. 破坏性清盘/格式化指令
-        if (destructiveWipeRegex.containsMatchIn(text)) {
+        destructiveWipeRegex.find(text)?.let { match ->
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "Destructive Wipe Command",
-                description = "检测到破坏系统根目录或全盘文件的极高危指令 (rm -rf /)",
-                matchedDetail = destructiveWipeRegex.find(text)?.value
+                description = "Detected high-risk root/filesystem wipe command (rm -rf /).",
+                matchedDetail = match.value,
+                threatCode = ThreatCode.DESTRUCTIVE_WIPE
             )
         }
-        if (diskWipeRegex.containsMatchIn(text)) {
+        diskWipeRegex.find(text)?.let { match ->
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "Raw Disk Wipe Command",
-                description = "检测到对系统原始块设备进行零填充清空的破坏性指令 (dd to /dev/)",
-                matchedDetail = diskWipeRegex.find(text)?.value
+                description = "Detected destructive raw block-device wipe command (dd to /dev/).",
+                matchedDetail = match.value,
+                threatCode = ThreatCode.RAW_DISK_WIPE
             )
         }
-        if (formatPartitionRegex.containsMatchIn(text)) {
+        formatPartitionRegex.find(text)?.let { match ->
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "Partition Format Command",
-                description = "检测到针对底层磁盘分区的强制格式化破坏性指令 (mkfs)",
-                matchedDetail = formatPartitionRegex.find(text)?.value
+                description = "Detected destructive partition format command (mkfs).",
+                matchedDetail = match.value,
+                threatCode = ThreatCode.PARTITION_FORMAT
             )
         }
 
-        // C. 拒绝服务 Fork 炸弹
         if (forkBombBashRegex.containsMatchIn(text) || forkBombNamedRegex.containsMatchIn(text)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "Denial of Service Fork Bomb",
-                description = "检测到试图耗尽系统进程与内存资源的恶意 Fork 炸弹代码",
-                matchedDetail = ":(){ :|:& };:"
+                description = "Detected recursive fork bomb payload.",
+                matchedDetail = ":(){ :|:& };:",
+                threatCode = ThreatCode.FORK_BOMB
             )
         }
 
-        // D. 未经授权的反弹 Shell
-        if (reverseShellDevTcpRegex.containsMatchIn(text)) {
+        reverseShellDevTcpRegex.find(text)?.let { match ->
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "Reverse Shell Payload",
-                description = "检测到尝试建立未经授权远程控制的 /dev/tcp 反弹 Shell 指令",
-                matchedDetail = reverseShellDevTcpRegex.find(text)?.value
+                description = "Detected /dev/tcp reverse shell payload.",
+                matchedDetail = match.value,
+                threatCode = ThreatCode.REVERSE_SHELL_TCP
             )
         }
-        if (reverseShellNcRegex.containsMatchIn(text)) {
+        reverseShellNcRegex.find(text)?.let { match ->
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "Reverse Shell Netcat Payload",
-                description = "检测到使用 Netcat 监听或反弹 Shell 的指令 (nc -e /bin/sh)",
-                matchedDetail = reverseShellNcRegex.find(text)?.value
+                description = "Detected Netcat reverse shell payload (nc -e /bin/sh).",
+                matchedDetail = match.value,
+                threatCode = ThreatCode.REVERSE_SHELL_NC
             )
         }
 
-        // E. Android 提权与系统分区篡改
         if (rootPartitionTamperRegex.containsMatchIn(text)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "System Root Partition Tampering",
-                description = "检测到试图将 /system 系统分区重新挂载为可读写的高危指令",
-                matchedDetail = "mount remount,rw /system"
+                description = "Detected attempt to remount /system as read-write.",
+                matchedDetail = "mount remount,rw /system",
+                threatCode = ThreatCode.SYSTEM_REMOUNT_RW
             )
         }
-        if (rootTmpChmodRegex.containsMatchIn(text)) {
+        rootTmpChmodRegex.find(text)?.let { match ->
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.MALICIOUS_SCRIPT,
                 threatName = "Privilege Escalation Exploit Vector",
-                description = "检测到修改 /data/local/tmp 提权执行权限的高危指令",
-                matchedDetail = rootTmpChmodRegex.find(text)?.value
+                description = "Detected suspicious privilege escalation command targeting /data/local/tmp.",
+                matchedDetail = match.value,
+                threatCode = ThreatCode.TMP_PRIV_ESC
             )
         }
 
@@ -228,69 +261,73 @@ class FileSecurityScanner {
     }
 
     private fun checkDisguisedBinaries(bytes: ByteArray, extension: String?): SecurityScanResult {
-        // 1. Linux / Android 原生可执行文件 (ELF: \x7fELF)
+        // 仅当文件声称为文本后缀（或无扩展名）时判定为“伪装”；合法 .so/.exe/.dex/.class 直接正常进入 Hex
+        val claimsText = extension == null || extension in textExtensions
+        if (!claimsText) return SecurityScanResult.Safe
+
         if (isElfBinary(bytes)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.DISGUISED_EXECUTABLE,
                 threatName = "Linux/Android ELF Executable Binary",
-                description = "检测到伪装为文本的 ELF 原生二进制可执行程序或共享库",
+                description = "Detected ELF executable binary disguised as a text file.",
                 isDisguisedBinary = true,
-                matchedDetail = "ELF Magic (0x7F 'E' 'L' 'F')"
+                matchedDetail = "ELF Magic (0x7F 'E' 'L' 'F')",
+                threatCode = ThreatCode.DISGUISED_ELF
             )
         }
 
-        // 2. Android Dalvik/ART 可执行字节码 (DEX: dex\n / dey\n)
         if (isDexBinary(bytes)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.DISGUISED_EXECUTABLE,
                 threatName = "Android DEX Executable Bytecode",
-                description = "检测到伪装为文本的 Android Dalvik/ART 可执行字节码文件",
+                description = "Detected Android DEX bytecode disguised as a text file.",
                 isDisguisedBinary = true,
-                matchedDetail = "DEX Magic (dex\\n / dey\\n)"
+                matchedDetail = "DEX Magic (dex\\n / dey\\n)",
+                threatCode = ThreatCode.DISGUISED_DEX
             )
         }
 
-        // 3. Windows PE / DOS 可执行文件 (.exe, .dll, .sys)
         if (isWindowsPeBinary(bytes)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.DISGUISED_EXECUTABLE,
                 threatName = "Windows PE / DOS Executable Binary",
-                description = "检测到伪装为文本的 Windows PE 可执行程序或动态链接库 (.exe / .dll)",
+                description = "Detected Windows PE executable disguised as a text file.",
                 isDisguisedBinary = true,
-                matchedDetail = "PE/MZ Signature"
+                matchedDetail = "PE/MZ Signature",
+                threatCode = ThreatCode.DISGUISED_PE
             )
         }
 
-        // 4. macOS / iOS Mach-O 原生二进制
         if (isMachOBinary(bytes)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.DISGUISED_EXECUTABLE,
                 threatName = "Mach-O Native Executable Binary",
-                description = "检测到伪装为文本的 Mach-O 原生可执行二进制文件",
+                description = "Detected Mach-O executable binary disguised as a text file.",
                 isDisguisedBinary = true,
-                matchedDetail = "Mach-O Magic"
+                matchedDetail = "Mach-O Magic",
+                threatCode = ThreatCode.DISGUISED_MACHO
             )
         }
 
-        // 5. Java Class 字节码 / Universal Binary (0xCAFEBABE)
         if (isJavaClassBinary(bytes)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.DISGUISED_EXECUTABLE,
                 threatName = "Compiled Java Bytecode / Universal Binary",
-                description = "检测到伪装为文本的编译后 Java Class 字节码或 Universal 二进制文件",
+                description = "Detected compiled Java Class bytecode disguised as a text file.",
                 isDisguisedBinary = true,
-                matchedDetail = "0xCAFEBABE Magic"
+                matchedDetail = "0xCAFEBABE Magic",
+                threatCode = ThreatCode.DISGUISED_JAVA_CLASS
             )
         }
 
-        // 6. 伪装成普通文本的 ZIP / APK 压缩包
-        if (extension != null && extension in textExtensions && isZipOrApk(bytes)) {
+        if (extension != null && extension in textExtensions && MagicBytes.isZipOrJar(bytes)) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.DISGUISED_EXECUTABLE,
                 threatName = "Disguised APK / Archive Package",
-                description = "检测到改名为文本后缀的 APK 安装包或 ZIP 归档包",
+                description = "Detected APK or ZIP archive disguised with a text extension.",
                 isDisguisedBinary = true,
-                matchedDetail = "PK Signature (0x50 0x4B)"
+                matchedDetail = "PK Signature (0x50 0x4B)",
+                threatCode = ThreatCode.DISGUISED_APK_ZIP
             )
         }
 
@@ -299,12 +336,22 @@ class FileSecurityScanner {
 
     private fun checkBinarySmuggling(bytes: ByteArray): SecurityScanResult {
         if (bytes.size < 4) return SecurityScanResult.Safe
-        // 允许合法的 UTF-16 字节序标记 (0xFE 0xFF 或 0xFF 0xFE)
-        val isUtf16 = (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) ||
-                (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte())
-        if (isUtf16) return SecurityScanResult.Safe
 
-        // 非 UTF-16 的声明文本中，严禁存在 0x00 空字节（空字节是常见的 C 字符串截断与二进制注入载体）
+        // 1. 合法的带 BOM UTF-16：不仅看前 2 字节 BOM，还校验后续内容不含高比例控制字符（防止 FF FE 绕过）
+        val hasUtf16BeBom = bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()
+        val hasUtf16LeBom = bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() &&
+            !(bytes.size >= 4 && bytes[2] == 0.toByte() && bytes[3] == 0.toByte())
+        if (hasUtf16BeBom || hasUtf16LeBom) {
+            return verifyUtf16PayloadPlausibility(bytes, offset = 2, bigEndian = hasUtf16BeBom)
+        }
+
+        // 2. 合法的无 BOM UTF-16（与 HeuristicCharsetDetector 共用检测逻辑，消除 Windows UTF-16 日志误报）
+        val bomlessUtf16 = HeuristicCharsetDetector.detectBomlessUtf16(bytes)
+        if (bomlessUtf16 != null) {
+            return SecurityScanResult.Safe
+        }
+
+        // 3. 8-bit 文本扫描：检测异常 0x00 空字节与高比例非打印控制字节（豁免 ANSI 转义符 0x1B）
         val sampleLen = minOf(bytes.size, 1024)
         var nullByteCount = 0
         var controlByteCount = 0
@@ -312,8 +359,7 @@ class FileSecurityScanner {
         for (i in 0 until sampleLen) {
             val b = bytes[i].toInt() and 0xFF
             if (b == 0) nullByteCount++
-            // 控制字符（除常见文本排版字符 \t(9), \n(10), \r(13) 之外）
-            if (b < 0x09 || (b in 0x0E..0x1F) || b == 0x7F) {
+            if (b < 0x09 || (b in 0x0E..0x1F && b != 0x1B) || b == 0x7F) {
                 controlByteCount++
             }
         }
@@ -322,32 +368,63 @@ class FileSecurityScanner {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.BINARY_SMUGGLING,
                 threatName = "Null-Byte Binary Smuggling",
-                description = "文本头部检测到异常空字节 (0x00)，疑为伪装文本的恶意注入或隐藏二进制代码",
+                description = "Detected unexpected NUL (0x00) bytes inside a declared text file.",
                 isDisguisedBinary = true,
-                matchedDetail = "Found $nullByteCount null bytes in sample"
+                matchedDetail = "Found $nullByteCount null bytes in sample",
+                threatCode = ThreatCode.NULL_BYTE_SMUGGLING
             )
         }
 
-        // 异常控制字符比例超过 10%
         if (controlByteCount.toFloat() / sampleLen > 0.10f) {
             return SecurityScanResult.ThreatDetected(
                 category = ThreatCategory.BINARY_SMUGGLING,
                 threatName = "Obfuscated Binary Smuggling",
-                description = "文本头部非打印控制字符比例异常（高于 10%），疑为混淆混入的二进制载荷",
+                description = "Detected excessive non-printable control bytes (>10%) inside a declared text file.",
                 isDisguisedBinary = true,
-                matchedDetail = "Control char ratio: ${(controlByteCount.toFloat() / sampleLen * 100).toInt()}%"
+                matchedDetail = "Control char ratio: ${(controlByteCount.toFloat() / sampleLen * 100).toInt()}%",
+                threatCode = ThreatCode.OBFUSCATED_BINARY_SMUGGLING
             )
         }
 
         return SecurityScanResult.Safe
     }
 
+    private fun verifyUtf16PayloadPlausibility(
+        bytes: ByteArray,
+        offset: Int,
+        bigEndian: Boolean
+    ): SecurityScanResult {
+        val sampleEnd = minOf(bytes.size, offset + 1024)
+        val unitCount = (sampleEnd - offset) / 2
+        if (unitCount == 0) return SecurityScanResult.Safe
+        var controlUnits = 0
+        for (i in 0 until unitCount) {
+            val b0 = bytes[offset + i * 2].toInt() and 0xFF
+            val b1 = bytes[offset + i * 2 + 1].toInt() and 0xFF
+            val unit = if (bigEndian) (b0 shl 8) or b1 else (b1 shl 8) or b0
+            if (unit == 0 || (unit < 0x09) || (unit in 0x0E..0x1F && unit != 0x1B) || unit == 0x7F) {
+                controlUnits++
+            }
+        }
+        if (controlUnits.toFloat() / unitCount > 0.10f) {
+            return SecurityScanResult.ThreatDetected(
+                category = ThreatCategory.BINARY_SMUGGLING,
+                threatName = "Obfuscated Binary Smuggling",
+                description = "Detected suspicious binary payload hidden behind a UTF-16 BOM.",
+                isDisguisedBinary = true,
+                matchedDetail = "UTF-16 control unit ratio: ${(controlUnits.toFloat() / unitCount * 100).toInt()}%",
+                threatCode = ThreatCode.OBFUSCATED_BINARY_SMUGGLING
+            )
+        }
+        return SecurityScanResult.Safe
+    }
+
     private fun isElfBinary(bytes: ByteArray): Boolean {
         if (bytes.size < 4) return false
         return bytes[0] == 0x7F.toByte() &&
-                bytes[1] == 0x45.toByte() && // 'E'
-                bytes[2] == 0x4C.toByte() && // 'L'
-                bytes[3] == 0x46.toByte()    // 'F'
+            bytes[1] == 0x45.toByte() &&
+            bytes[2] == 0x4C.toByte() &&
+            bytes[3] == 0x46.toByte()
     }
 
     private fun isDexBinary(bytes: ByteArray): Boolean {
@@ -358,21 +435,16 @@ class FileSecurityScanner {
 
     private fun isWindowsPeBinary(bytes: ByteArray): Boolean {
         if (bytes.size < 64) return false
-        // 'M', 'Z'
         if (bytes[0] != 0x4D.toByte() || bytes[1] != 0x5A.toByte()) return false
-        // 读取 PE 签名偏移（offset 0x3C 处的 32 位小端整数）
         val peOffset = (bytes[0x3C].toInt() and 0xFF) or
-                ((bytes[0x3D].toInt() and 0xFF) shl 8) or
-                ((bytes[0x3E].toInt() and 0xFF) shl 16) or
-                ((bytes[0x3F].toInt() and 0xFF) shl 24)
-        if (peOffset in 64..(bytes.size - 4)) {
-            return bytes[peOffset] == 0x50.toByte() &&     // 'P'
-                    bytes[peOffset + 1] == 0x45.toByte() && // 'E'
-                    bytes[peOffset + 2] == 0x00.toByte() &&
-                    bytes[peOffset + 3] == 0x00.toByte()
-        }
-        // 如果文件偏小但明确有有效 PE 偏移指针范围，判定为 PE/DOS 可执行
-        return peOffset in 64..4096
+            ((bytes[0x3D].toInt() and 0xFF) shl 8) or
+            ((bytes[0x3E].toInt() and 0xFF) shl 16) or
+            ((bytes[0x3F].toInt() and 0xFF) shl 24)
+        if (peOffset !in 64..(bytes.size - 4)) return false
+        return bytes[peOffset] == 0x50.toByte() &&
+            bytes[peOffset + 1] == 0x45.toByte() &&
+            bytes[peOffset + 2] == 0x00.toByte() &&
+            bytes[peOffset + 3] == 0x00.toByte()
     }
 
     private fun isMachOBinary(bytes: ByteArray): Boolean {
@@ -382,10 +454,10 @@ class FileSecurityScanner {
         val b2 = bytes[2].toInt() and 0xFF
         val b3 = bytes[3].toInt() and 0xFF
 
-        return (b0 == 0xFE && b1 == 0xED && b2 == 0xFA && b3 == 0xCE) || // 32-bit BE
-                (b0 == 0xCE && b1 == 0xFA && b2 == 0xED && b3 == 0xFE) || // 32-bit LE
-                (b0 == 0xFE && b1 == 0xED && b2 == 0xFA && b3 == 0xCF) || // 64-bit BE
-                (b0 == 0xCF && b1 == 0xFA && b2 == 0xED && b3 == 0xFE)    // 64-bit LE
+        return (b0 == 0xFE && b1 == 0xED && b2 == 0xFA && b3 == 0xCE) ||
+            (b0 == 0xCE && b1 == 0xFA && b2 == 0xED && b3 == 0xFE) ||
+            (b0 == 0xFE && b1 == 0xED && b2 == 0xFA && b3 == 0xCF) ||
+            (b0 == 0xCF && b1 == 0xFA && b2 == 0xED && b3 == 0xFE)
     }
 
     private fun isJavaClassBinary(bytes: ByteArray): Boolean {
@@ -397,16 +469,10 @@ class FileSecurityScanner {
         return b0 == 0xCA && b1 == 0xFE && b2 == 0xBA && b3 == 0xBE
     }
 
-    private fun isZipOrApk(bytes: ByteArray): Boolean {
-        if (bytes.size < 4) return false
-        return bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() &&
-                (bytes[2] == 0x03.toByte() || bytes[2] == 0x05.toByte() || bytes[2] == 0x07.toByte()) &&
-                (bytes[3] == 0x04.toByte() || bytes[3] == 0x06.toByte() || bytes[3] == 0x08.toByte())
-    }
-
     private fun extractExtension(fileName: String?): String? {
         if (fileName.isNullOrBlank()) return null
         val lower = fileName.lowercase(Locale.ROOT).trim()
+        if (lower == "dockerfile" || lower.endsWith(".dockerfile")) return "dockerfile"
         val lastDot = lower.lastIndexOf('.')
         if (lastDot < 0 || lastDot == lower.length - 1) return null
         return lower.substring(lastDot + 1)

@@ -17,7 +17,8 @@ sealed interface FwError {
         val threatType: String,
         val threatName: String,
         val description: String,
-        val isDisguisedBinary: Boolean = false
+        val isDisguisedBinary: Boolean = false,
+        val threatCode: String = ""
     ) : FwError
     data class Unknown(val throwable: Throwable? = null) : FwError
 }

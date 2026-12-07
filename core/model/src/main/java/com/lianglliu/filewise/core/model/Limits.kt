@@ -1,8 +1,9 @@
 package com.lianglliu.filewise.core.model
 
 class Limits(val memoryClassMb: Int = 128) {
-    private val f: Float = (memoryClassMb / 128f).coerceIn(0.5f, 3f)
-    private val budgetBytes: Long = (memoryClassMb * 0.25f).toLong() * MB
+    private val effectiveMemoryClassMb: Int = memoryClassMb.coerceAtLeast(16)
+    private val f: Float = (effectiveMemoryClassMb / 128f).coerceIn(0.5f, 3f)
+    private val budgetBytes: Long = (effectiveMemoryClassMb * 0.25f).toLong().coerceAtLeast(16L) * MB
     private fun scaled(baseBytes: Long): Long = (baseBytes * f).toLong()
 
     val textFullLoadMax: Long = scaled(2 * MB)

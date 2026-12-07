@@ -19,6 +19,10 @@ data class HexLine(
  */
 class HexDumper(private val bytesPerLine: Int = 16) {
 
+    init {
+        require(bytesPerLine > 0) { "bytesPerLine must be positive" }
+    }
+
     fun dump(bytes: ByteArray, startOffset: Long): List<HexLine> {
         if (bytes.isEmpty()) return emptyList()
         val lines = ArrayList<HexLine>(bytes.size / bytesPerLine + 1)
