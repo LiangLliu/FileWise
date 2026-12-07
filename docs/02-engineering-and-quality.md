@@ -4,11 +4,11 @@
 
 ### 1.1 Toolchain Specification
 
-* **Gradle**: 9.7.0
-* **Android Gradle Plugin (AGP)**: 9.3.1
-* **Kotlin**: 2.4.10
+* **Gradle**: 9.9.3
+* **Android Gradle Plugin (AGP)**: 9.5.3
+* **Kotlin**: 2.5.0
 * **JDK Toolchain**: OpenJDK 21
-* **SDK Targets**: `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26` (Android 8.0 Oreo+)
+* **SDK Targets**: `compileSdk = 37` (`compileSdkMinor = 1`), `targetSdk = 37`, `minSdk = 26` (Android 8.0 Oreo+)
 * **Build Acceleration**: `org.gradle.parallel=true`, `org.gradle.caching=true`, `org.gradle.configuration-cache=true`
 
 ### 1.2 Release Optimizations & Packaging

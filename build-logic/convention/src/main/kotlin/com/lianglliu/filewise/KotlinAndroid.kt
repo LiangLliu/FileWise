@@ -16,6 +16,7 @@ internal fun Project.configureKotlinAndroidApp(
 ) {
     extension.apply {
         compileSdk = 37
+        compileSdkMinor = 1
 
         defaultConfig {
             minSdk = 26
@@ -35,6 +36,7 @@ internal fun Project.configureKotlinAndroidLib(
 ) {
     extension.apply {
         compileSdk = 37
+        compileSdkMinor = 1
 
         defaultConfig {
             minSdk = 26

@@ -137,13 +137,13 @@ object XmlFormatter {
                 isNamespaceAware = true
                 isExpandEntityReferences = false
                 isXIncludeAware = false
-                runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-                runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-                runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
-                runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") }
-                runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "") }
+                ignoreFailure { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+                ignoreFailure { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+                ignoreFailure { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                ignoreFailure { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+                ignoreFailure { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+                ignoreFailure { setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") }
+                ignoreFailure { setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "") }
             }
             val builder = dbf.newDocumentBuilder()
             builder.setErrorHandler(null)
@@ -153,10 +153,10 @@ object XmlFormatter {
             stripWhitespaceTextNodes(doc)
 
             val tf = TransformerFactory.newInstance().apply {
-                runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-                runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") }
-                runCatching { setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "") }
-                runCatching { setAttribute("indent-number", indentSpaces) }
+                ignoreFailure { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+                ignoreFailure { setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "") }
+                ignoreFailure { setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "") }
+                ignoreFailure { setAttribute("indent-number", indentSpaces) }
             }
             val transformer = tf.newTransformer()
             transformer.setOutputProperty(OutputKeys.INDENT, "yes")
@@ -365,5 +365,13 @@ object XmlFormatter {
             idx++
         }
         return tag.substring(start, idx).lowercase(Locale.ROOT)
+    }
+
+    private inline fun ignoreFailure(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: Throwable) {
+            // 部分平台 XML 实现不支持特定安全特性/属性，静默跳过
+        }
     }
 }

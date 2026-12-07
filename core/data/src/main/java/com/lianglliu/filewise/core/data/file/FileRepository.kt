@@ -164,22 +164,22 @@ class DefaultFileRepository(
                 FwResult.Failure(FwError.NotFound("Cannot open stream for $uri"))
             }
         } catch (e: CancellationException) {
-            runCatching { opened?.close() }
+            closeQuietly(opened)
             throw e
         } catch (e: InternalSandboxAccessException) {
-            runCatching { opened?.close() }
+            closeQuietly(opened)
             FwResult.Failure(FwError.PermissionDenied(e.message))
         } catch (_: SecurityException) {
-            runCatching { opened?.close() }
+            closeQuietly(opened)
             FwResult.Failure(FwError.UriExpired)
         } catch (_: FileNotFoundException) {
-            runCatching { opened?.close() }
+            closeQuietly(opened)
             FwResult.Failure(FwError.NotFound())
         } catch (_: OutOfMemoryError) {
-            runCatching { opened?.close() }
+            closeQuietly(opened)
             FwResult.Failure(FwError.OutOfMemory)
         } catch (t: Throwable) {
-            runCatching { opened?.close() }
+            closeQuietly(opened)
             FwResult.Failure(FwError.Io(t.message))
         }
     }
@@ -315,6 +315,13 @@ class DefaultFileRepository(
             } catch (t: Throwable) {
                 FwResult.Failure(FwError.Io(t.message))
             }
+        }
+    }
+
+    private fun closeQuietly(stream: InputStream?) {
+        try {
+            stream?.close()
+        } catch (_: Throwable) {
         }
     }
 

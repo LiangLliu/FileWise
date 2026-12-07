@@ -29,7 +29,10 @@ object BitmapLoader {
             val buffered = BufferedInputStream(raw, 64 * 1024)
             buffered.mark(64 * 1024)
             orientation = readJpegExifOrientation(buffered)
-            runCatching { buffered.reset() }
+            try {
+                buffered.reset()
+            } catch (_: Throwable) {
+            }
             BitmapFactory.decodeStream(buffered, null, bounds)
         }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

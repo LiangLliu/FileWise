@@ -44,7 +44,6 @@ fun SettingsSwitchItem(
     icon: ImageVector? = null
 ) {
     ListItem(
-        headlineContent = { Text(headline) },
         supportingContent = supporting?.let { { Text(it) } },
         leadingContent = icon?.let { { Icon(it, contentDescription = null) } },
         trailingContent = {
@@ -58,7 +57,9 @@ fun SettingsSwitchItem(
             role = Role.Switch,
             onValueChange = onCheckedChange
         )
-    )
+    ) {
+        Text(headline)
+    }
 }
 
 /**
@@ -80,12 +81,13 @@ fun SettingsClickableItem(
         modifier.alpha(0.38f)
     }
     ListItem(
-        headlineContent = { Text(headline) },
         supportingContent = supporting?.let { { Text(it) } },
         leadingContent = icon?.let { { Icon(it, contentDescription = null) } },
         trailingContent = trailingIcon?.let { { Icon(it, contentDescription = null) } },
         modifier = rowModifier
-    )
+    ) {
+        Text(headline)
+    }
 }
 
 /**
@@ -99,9 +101,10 @@ fun SettingsInfoItem(
     icon: ImageVector? = null
 ) {
     ListItem(
-        headlineContent = { Text(headline) },
         supportingContent = supporting?.let { { Text(it) } },
         leadingContent = icon?.let { { Icon(it, contentDescription = null) } },
         modifier = modifier
-    )
+    ) {
+        Text(headline)
+    }
 }

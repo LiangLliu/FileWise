@@ -130,7 +130,7 @@ fun LazyListScope.aboutSection(
             headline = stringResource(R.string.settings_github),
             supporting = stringResource(R.string.settings_github_desc),
             icon = FwIcons.Code,
-            onClick = { runCatching { uriHandler.openUri("https://github.com/LiangLliu/FileWise") } }
+            onClick = { try { uriHandler.openUri("https://github.com/LiangLliu/FileWise") } catch (_: Throwable) {} }
         )
     }
     item {
@@ -138,7 +138,7 @@ fun LazyListScope.aboutSection(
             headline = stringResource(R.string.settings_privacy_policy),
             supporting = stringResource(R.string.settings_privacy_policy_desc),
             icon = FwIcons.Security,
-            onClick = { runCatching { uriHandler.openUri("https://lianglliu.github.io/FileWise/privacy-policy.html") } }
+            onClick = { try { uriHandler.openUri("https://lianglliu.github.io/FileWise/privacy-policy.html") } catch (_: Throwable) {} }
         )
     }
     item {
@@ -146,7 +146,7 @@ fun LazyListScope.aboutSection(
             headline = stringResource(R.string.settings_license),
             supporting = stringResource(R.string.settings_license_desc),
             icon = FwIcons.Description,
-            onClick = { runCatching { uriHandler.openUri("https://github.com/LiangLliu/FileWise/blob/master/LICENSE") } }
+            onClick = { try { uriHandler.openUri("https://github.com/LiangLliu/FileWise/blob/master/LICENSE") } catch (_: Throwable) {} }
         )
     }
 }

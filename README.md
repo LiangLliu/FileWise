@@ -71,8 +71,8 @@ FileWise/
 ### Prerequisites
 
 * JDK 21
-* Android Studio (compatible with AGP 9.3+ / Gradle 9.7+) or command-line Android SDK
-* Android SDK Platform 37 (`compileSdk = 37`, `minSdk = 26`)
+* Android Studio (compatible with AGP 9.5+ / Gradle 9.9+) or command-line Android SDK
+* Android SDK Platform 37.1 (`compileSdk = 37`, `compileSdkMinor = 1`, `minSdk = 26`)
 
 ### Build Commands
 
