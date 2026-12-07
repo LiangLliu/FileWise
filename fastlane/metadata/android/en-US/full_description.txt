@@ -1,26 +1,22 @@
-FileWise is a fast, 100% offline JSON viewer, editor, log viewer, and text file tool for Android.
+FileWise is a fast, 100% offline JSON, code, log, CSV, Markdown, image, and hex file viewer and editor for Android.
 
-<b>Instant JSON Understanding & Editing</b>
-• Collapsible interactive tree view for JSON of any depth
-• Syntax coloring for keys, strings, numbers, booleans, and nulls
-• Pretty-print (format) or minify in one tap
-• Built-in full-text edit mode with safe in-place saving
-• Invalid JSON errors located to exact line and column with instant jump
+<b>JSON Tree &amp; Editing</b>
+• Interactive collapsible tree view (up to 512 nesting levels) and raw text mode
+• Color-coded JSON tree values for keys, strings, numbers, booleans, and nulls
+• One-tap pretty-print (with optional alphabetical key sorting) or minify
+• Built-in editor with inline syntax error line/column reporting and safe in-place or Save As persistence
 
-<b>Built for Huge Files & Smooth Performance</b>
-• Streaming text reader with sparse line indexing stays smooth on massive logs
-• Automatic encoding detection with manual override: UTF-8, GB18030, Big5, Shift_JIS, UTF-16
-• Fast stream search with match counting and line navigation
-• Customizable editor preferences: toggle line numbers, line wrapping, and 2/4 space tabs
+<b>Large Logs, Code &amp; Multi-Format Viewers</b>
+• Streaming text reader with sparse line indexing for smooth viewing of multi-megabyte log files
+• Automatic charset detection with manual override: UTF-8, GB18030, Big5, Shift_JIS, UTF-16LE/BE
+• Single-pass background text search with match counting and line navigation
+• Dedicated CSV/TSV Table View with aligned columns and sticky headers
+• Formatted Markdown Preview with headings, inline styles, lists, quotes, and code blocks
+• Memory-safe Image Viewer (EXIF orientation, pinch-to-zoom, pan) and 4KB-paged Hex Inspector
+• Configurable formatting suite: 2/4/8 spaces or Tabs, LF/CRLF EOL, whitespace cleanup, brace styles, SQL/XML/JSON rules, and Format on Save
 
-<b>Open from Anywhere</b>
-• Seamless integration with Downloads, system file managers, and third-party apps
-• Paste text directly from clipboard for instant JSON tree parsing
-• One-tap formatted text copy and system share sheet integration
-• Recent files history for quick access, with 1-tap clear history
-
-<b>Private by Design & Free Forever</b>
-• Compact size (~2.1 MB) with fast cold start (<300ms)
-• 100% Free and Open Source Software (Apache 2.0 License)
-• Zero ads. Zero tracking. Zero network permissions — your files never leave your device.
-• Material 3 Design with Dark / Light theme support and English / Simplified Chinese interface
+<b>Open from Anywhere &amp; Offline Safety</b>
+• Seamless integration with Downloads, system file managers, share sheets, and clipboard paste
+• Offline pre-parse threat scanner flags disguised executables and dangerous shell payloads with read-only Hex isolation
+• Recent files history with one-tap clear
+• Zero ads, zero tracking, zero network permissions — 100% open source (Apache 2.0) with Material 3 Light/Dark/System themes and English / Simplified Chinese UI

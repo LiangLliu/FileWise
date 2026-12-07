@@ -126,7 +126,7 @@
         <header>
             <span class="badge">100% Offline • Zero Permission</span>
             <h1>FileWise Privacy Policy</h1>
-            <p class="meta">Effective Date: September 2026 • Version 1.0</p>
+            <p class="meta">Effective Date: December 2026 • Developer: LiangLliu • Version 1.1</p>
             <div class="lang-switch">
                 <button class="lang-btn active" onclick="switchLang('en')">English</button>
                 <button class="lang-btn" onclick="switchLang('zh')">简体中文</button>
@@ -148,20 +148,21 @@
                 <li><strong>No Device Fingerprinting:</strong> FileWise does not read IMEI, Android ID, MAC address, or phone state.</li>
             </ul>
 
-            <h2>2. Scoped Storage & Local File Processing</h2>
+            <h2>2. Scoped Storage, Clipboard &amp; Local File Processing</h2>
             <p>When you open, view, edit, or format a file using FileWise:</p>
             <ul>
-                <li>All processing (AST parsing, JSON tokenization, text decoding, and rendering) executes strictly in-memory and on your local device CPU.</li>
-                <li>File access is granted exclusively through the standard Android Storage Access Framework (SAF). FileWise only accesses files you explicitly choose to open.</li>
-                <li>Temporary file handles are managed locally and are closed when the viewer is closed.</li>
+                <li>All processing (AST parsing, JSON tokenization, text decoding, formatting, security scanning, and rendering) executes strictly in-memory and on your local device CPU.</li>
+                <li>File access occurs only for files you explicitly open via the Android Storage Access Framework (SAF), system <code>ACTION_VIEW</code> / <code>ACTION_SEND</code> intents (<code>content://</code> or <code>file://</code> URIs, with internal app sandbox paths blocked), or text you explicitly paste by tapping the <em>Paste Clipboard</em> button.</li>
+                <li>FileWise never reads the clipboard in the background, and all file handles are closed immediately after reading or saving.</li>
             </ul>
 
-            <h2>3. Local Storage & Preferences</h2>
-            <p>FileWise stores minimal preferences locally on your device via Android Jetpack Preferences DataStore:</p>
+            <h2>3. Local Storage, Backup Exclusion &amp; Preferences</h2>
+            <p>FileWise stores minimal preferences locally in its private app sandbox via Android Jetpack Preferences DataStore:</p>
             <ul>
-                <li><strong>App Preferences:</strong> Display language, theme mode (Light/Dark/System), line number visibility, line wrapping, and tab indentation size.</li>
-                <li><strong>Recent Files History:</strong> Display names and URIs of recently opened files so you can quickly reopen them.</li>
-                <li><strong>Full User Control:</strong> You can clear all recent file history at any time with a single tap in <em>Settings &gt; Privacy &amp; Storage &gt; Clear Recent Files</em>. Uninstalling the app deletes all stored preferences immediately.</li>
+                <li><strong>App &amp; Formatting Preferences:</strong> Display language, theme mode (Light/Dark/System), line number visibility, line wrapping, indentation style &amp; size, line endings (EOL), whitespace cleanup rules, brace style, JSON/SQL/XML formatting options, and format-on-save.</li>
+                <li><strong>Recent Files History:</strong> Display names, URIs, file sizes, viewer types, and last-opened timestamps of up to 50 recently opened files so you can quickly reopen them.</li>
+                <li><strong>No Cloud Backup or Device Transfer:</strong> Both Android Auto Backup and Android 12+ device-to-device data transfers explicitly exclude all app data domains.</li>
+                <li><strong>Full User Control:</strong> You can clear all recent file history and release persisted URI permissions at any time in <em>Settings &gt; Privacy &amp; Storage &gt; Clear Recent Files</em>. Uninstalling the app deletes all stored preferences immediately.</li>
             </ul>
 
             <h2>4. Permissions Disclosure</h2>
@@ -175,9 +176,10 @@
             <p>FileWise is free and open-source software licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a>. The complete source code is publicly auditable at:</p>
             <p><a href="https://github.com/LiangLliu/FileWise" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise</a></p>
 
-            <h2>6. Contact & Inquiries</h2>
-            <p>If you have any questions or feedback regarding this Privacy Policy, please open an issue on GitHub:</p>
-            <p><a href="https://github.com/LiangLliu/FileWise/issues" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise/issues</a></p>
+            <h2>6. Contact &amp; Developer Information</h2>
+            <p><strong>Developer:</strong> LiangLliu (FileWise Open Source Project)</p>
+            <p><strong>Privacy Contact Email:</strong> <a href="mailto:max1141847753@gmail.com">max1141847753@gmail.com</a></p>
+            <p>You may also report issues or submit inquiries via GitHub Issues: <a href="https://github.com/LiangLliu/FileWise/issues" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise/issues</a></p>
         </main>
 
         <!-- Chinese Section -->
@@ -195,20 +197,21 @@
                 <li><strong>不读取设备标识：</strong> 不读取 IMEI、OAID、Android ID、MAC 地址或电话状态。</li>
             </ul>
 
-            <h2>2. 存储访问与纯本地文件处理</h2>
+            <h2>2. 存储访问、剪贴板与纯本地文件处理</h2>
             <p>当您使用 FileWise 打开、查看、编辑或格式化文件时：</p>
             <ul>
-                <li>所有解析计算（语法分析、JSON 树形分词、文本解码与流式渲染）100% 仅在您的本机 CPU 与内存中完成；</li>
-                <li>文件访问严格遵循 Android 原生存储访问框架（Storage Access Framework, SAF），应用仅能访问您主动选取或分享打开的文件；</li>
-                <li>所有文件句柄用毕即关，绝不会在后台复制或保留任何未授权内容。</li>
+                <li>所有解析计算（语法分析、JSON 树形分词、文本解码、代码格式化、离线安全扫描与流式渲染）100% 仅在您的本机 CPU 与内存中完成；</li>
+                <li>应用仅访问您主动通过 Android 存储访问框架（SAF）、系统「打开方式 / 分享」意图（<code>content://</code> 或外部 <code>file://</code>，已禁止访问应用私有沙盒目录）传入的文件，以及您主动点击「剪贴板粘贴」按钮时读取的剪贴板文本；</li>
+                <li>应用绝不在后台读取剪贴板，所有文件句柄用毕即关。</li>
             </ul>
 
-            <h2>3. 本地偏好数据与清除</h2>
+            <h2>3. 本地偏好数据、备份排除与一键清除</h2>
             <p>FileWise 仅通过 Android Jetpack Preferences DataStore 在本地私有沙盒存储基础偏好：</p>
             <ul>
-                <li><strong>界面偏好：</strong> 显示语言、主题模式（浅色/深色/跟随系统）、行号显示、自动折行与 Tab 缩进；</li>
-                <li><strong>最近文件列表：</strong> 记录最近打开文件的标题与 URI，仅供您在首页快捷重新打开；</li>
-                <li><strong>用户自主掌控：</strong> 您可随时在 <em>设置 &gt; 隐私与存储 &gt; 清除最近记录</em> 中一键清空全部历史。卸载应用将彻底清除所有本地配置。</li>
+                <li><strong>应用与排版偏好：</strong> 显示语言、主题模式（浅色/深色/跟随系统）、行号显示、自动折行、缩进方式与宽度、换行符规范、空白清理、括号风格、JSON/SQL/XML 格式化选项及保存时自动格式化；</li>
+                <li><strong>最近文件列表：</strong> 最多记录 50 条最近打开文件的文件名、URI、文件大小、查看器类型与打开时间戳，仅供首页快捷重开；</li>
+                <li><strong>禁止云备份与设备迁移：</strong> 应用清单与 Android 12+ 数据提取规则已显式排除全部私有数据域，不会随云备份或换机迁移导出；</li>
+                <li><strong>用户自主掌控：</strong> 您可随时在 <em>设置 &gt; 隐私与存储 &gt; 清除最近记录</em> 中一键清空历史并释放持久化 URI 授权；卸载应用将立即清除全部本地数据。</li>
             </ul>
 
             <h2>4. 系统权限透明说明</h2>
@@ -222,9 +225,10 @@
             <p>FileWise 遵循 <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a> 自由开源许可证，全部源代码均公开发布、接受全球开发者审计：</p>
             <p><a href="https://github.com/LiangLliu/FileWise" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise</a></p>
 
-            <h2>6. 联系开发者与支持</h2>
-            <p>如果您对本隐私政策有任何疑问、建议或审查需求，欢迎在 GitHub 提交 Issue：</p>
-            <p><a href="https://github.com/LiangLliu/FileWise/issues" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise/issues</a></p>
+            <h2>6. 开发者信息与联系方式</h2>
+            <p><strong>开发者：</strong> LiangLliu（FileWise 开源项目）</p>
+            <p><strong>隐私联系邮箱：</strong> <a href="mailto:max1141847753@gmail.com">max1141847753@gmail.com</a></p>
+            <p>您也可以在 GitHub 提交问题或反馈：<a href="https://github.com/LiangLliu/FileWise/issues" target="_blank" rel="noopener">https://github.com/LiangLliu/FileWise/issues</a></p>
         </main>
 
         <footer>

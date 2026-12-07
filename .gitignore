@@ -1,6 +1,7 @@
 *.iml
 .gradle
 **/.gradle/
+.kotlin/
 /local.properties
 local.properties
 .DS_Store
@@ -11,8 +12,12 @@ build/
 .cxx
 .idea/
 
-# Keystore & Signing secrets (Never commit keys)
+# Keystore, Signing secrets & Release artifacts (Never commit keys or binaries)
 *.jks
 *.keystore
 *.key
+*.p12
+*.pem
+*.apk
+*.aab
 keystore.properties

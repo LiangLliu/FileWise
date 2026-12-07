@@ -14,12 +14,12 @@
 
 1. **Key Generation**:
    ```bash
-   keytool -genkeypair -v -keystore filewise-release.jks -alias filewise \
+   keytool -genkeypair -v -keystore release.jks -alias filewise \
      -keyalg RSA -keysize 4096 -validity 10000
    ```
 2. **Security Practices**:
    * `*.jks` and `keystore.properties` are strictly excluded in `.gitignore`.
-   * CI builds inject the release keystore via repository secrets (`KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, `STORE_PASSWORD`).
+   * CI builds inject the release keystore via repository secrets (`KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, `KEYSTORE_PASSWORD`).
    * Backups are archived in encrypted offline physical storage and a team password vault.
 
 ---
@@ -103,7 +103,7 @@ Execute these checks prior to tagging a release:
   * `.md`: Opens with Preview Mode toggle available.
   * `.log` / `.txt`: Opens in Streaming Text Viewer.
   * `.png` / `.jpg`: Opens in Image Viewer.
-  * Blocked binaries (`.apk`, `.dex`, `.elf`): Blocked with threat dialog, offering safe Hex mode.
+  * Disguised executables (ELF / DEX / PE / Mach-O / Class / ZIP renamed to `.txt`/`.json`): Blocked with threat dialog, offering safe Hex mode; legitimate `.apk` / `.bin` open directly in read-only Hex mode.
 - [ ] **6. Edge-Case Resilience**:
   * 0-byte file displays "File is empty" state gracefully.
   * 50MB+ text file scrolls smoothly without ANR or OOM.

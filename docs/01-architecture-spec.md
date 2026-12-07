@@ -132,7 +132,7 @@ Memory thresholds dynamically scale according to device `memoryClass` (standard 
 | Threshold | Baseline (128MB) | Scaling | Behavior on Overflow |
 |---|---|---|---|
 | Text Full In-Memory Load | 2 MB | $\times f$ | Transitions to streaming sparse line indexing; in-place editing disabled |
-| Hard Reading Cap | $\min(128\text{MB} \times f, 512\text{MB})$ | Proportional | Stream read truncated with notification |
+| Hard Reading Cap | $\min(\max(16\text{MB}, 0.25 \times \text{memoryClass}), 512\text{MB})$ (32 MB at 128MB) | Proportional | Stream read truncated with notification banner |
 | JSON Tree Construction | 16 MB | $\times f$ | Falls back to plain text mode |
 | JSON Formatting/Minifying | 8 MB | $\times f$ | Formatting disabled; displays raw stream |
 | Maximum JSON Depth | 512 levels | Fixed | Hard fuse preventing recursive stack overflow |
@@ -142,8 +142,8 @@ Memory thresholds dynamically scale according to device `memoryClass` (standard 
 
 * **Sparse Indexing (`LineIndexer`)**: Performs a single-pass scan over the input stream, recording byte offsets every 512 lines (`LINE_INDEX_ANCHOR_STEP = 512`).
 * **Multi-Encoding Scanning**: 8-bit encodings (UTF-8, GB18030, Big5, Shift_JIS) are scanned on `0x0A` byte boundaries, which do not overlap multi-byte sequence components. UTF-16 files are scanned using 2-byte aligned code units with BOM stripping.
-* **Window Reader (`TextWindowReader`)**: Opens fresh streams skipped to the nearest floor anchor. Each page contains 512 lines, backed by a 9-page LRU cache with in-flight deduplication and $\pm 2$ page prefetching.
-* **Full-Text Search (`StreamTextSearcher`)**: Scans blocks of 4,096 lines in the background using `Dispatchers.IO`, supporting up to 500 match locations with live status indicators and navigation controls.
+* **Window Reader (`TextWindowReader`)**: Opens fresh streams skipped to the nearest floor anchor. Each page contains 512 lines, backed by a 9-page LRU cache with in-flight deduplication and `-1..+2` page viewport prefetching.
+* **Full-Text Search (`StreamTextSearcher`)**: Performs a single-pass streaming scan in the background using `Dispatchers.IO`, handling arbitrarily long single lines without display truncation and supporting up to 500 match lines (with overflow banner).
 
 ### 4.3 Structure of Arrays (SoA) JSON Engine
 
@@ -156,7 +156,7 @@ Memory thresholds dynamically scale according to device `memoryClass` (standard 
 
 * Implements two-phase decoding via platform `BitmapFactory`.
 * Queries dimensions with `inJustDecodeBounds = true`. Images exceeding the rejection limit (`IMAGE_MAX_PIXELS_REJECT = 100,000,000` pixels) are aborted to avoid decompression bombs.
-* Safe images are downsampled via `inSampleSize` to match the display viewport and allocated memory. Bitmaps are explicitly recycled when the ViewModel is cleared.
+* Safe images are downsampled via `inSampleSize` (with EXIF orientation correction) to match the display viewport and allocated memory. Bitmaps are reclaimed safely by Android's `NativeAllocationRegistry` GC without explicit `recycle()` races.
 
 ### 4.5 Persistence & Save Pipeline
 
@@ -175,6 +175,10 @@ Memory thresholds dynamically scale according to device `memoryClass` (standard 
   * `JsonSyntax`: Parse error with specific line and column.
   * `JsonTooDeep`: Structure exceeded 512-level recursion safety cap.
   * `TooLarge`: File exceeded safety limits.
-  * `DecodeFailed`: Charset mismatch.
-  * `SecurityThreat`: Executable binary or malicious script detected.
+  * `Io`: Storage read/write failure.
+  * `ImageTooLarge`: Image pixel dimensions exceeded safe rejection cap.
+  * `OutOfMemory`: Device memory exhausted while processing file.
+  * `DecodeFailed`: Charset or image decoding failure.
+  * `SecurityThreat`: Disguised executable binary or malicious script detected.
+  * `Unknown`: Unclassified error fallback.
 * **Actionable Recovery (`FwErrorPanel`)**: Every error presentation provides clear next steps, such as reopening via file picker, switching to plain text or Hex mode, or navigating back.

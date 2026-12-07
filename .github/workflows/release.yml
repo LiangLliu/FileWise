@@ -1,9 +1,12 @@
 # FileWise release pipeline.
 #
-# Builds signed release APK & AAB when signing secrets are provided,
-# otherwise builds unsigned release artifacts.
-# Secrets needed for signed builds:
-#   KEYSTORE_BASE64    - Base64 encoded .jks file
+# Builds signed release APK & AAB on semantic version tags (vMAJOR.MINOR.PATCH),
+# enforces unit tests + Android Lint, fails loudly if signing secrets are missing,
+# archives R8 mapping.txt for Play Console crash deobfuscation, and cleans up
+# keystore material on exit.
+#
+# Required repository secrets:
+#   KEYSTORE_BASE64    - Base64 encoded release.jks
 #   KEYSTORE_PASSWORD  - Keystore password
 #   KEY_ALIAS          - Key alias
 #   KEY_PASSWORD       - Key password
@@ -18,9 +21,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-release:
-    name: Build and publish release APK & AAB
+    name: Build and publish signed release APK & AAB
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -35,35 +42,69 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare Keystore from Secrets (if provided)
-        if: env.KEYSTORE_BASE64 != ''
+      - name: Derive deterministic version from semantic tag
+        id: version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG_NAME" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Tag '$TAG_NAME' must match semantic version format vMAJOR.MINOR.PATCH (e.g. v1.0.1)."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          if (( MINOR >= 100 || PATCH >= 100 )); then
+            echo "::error::MINOR ($MINOR) and PATCH ($PATCH) must be < 100 for deterministic versionCode encoding."
+            exit 1
+          fi
+          VERSION_NAME="${MAJOR}.${MINOR}.${PATCH}"
+          # Deterministic monotonic versionCode: v1.0.0 -> 10000, v1.0.1 -> 10001, v1.1.0 -> 10100
+          VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Derived versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}"
+
+      - name: Run Unit Tests and Android Lint
+        run: ./gradlew test lintDebug --no-daemon
+
+      - name: Build Signed Release APK and AAB
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
-          echo "storeFile=release.jks" >> keystore.properties
-          echo "storePassword=$KEYSTORE_PASSWORD" >> keystore.properties
-          echo "keyAlias=$KEY_ALIAS" >> keystore.properties
-          echo "keyPassword=$KEY_PASSWORD" >> keystore.properties
-          echo "Configured release keystore."
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Missing signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD)."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > release.jks
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace \
+            -Pfilewise.requireSigning=true \
+            "-Pfilewise.versionName=${VERSION_NAME}" \
+            "-Pfilewise.versionCode=${VERSION_CODE}"
 
-      - name: Run Unit Tests
-        run: ./gradlew test --no-daemon
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f release.jks keystore.properties
 
-      - name: Build Release APK and AAB
-        run: ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
-
-      - name: Generate SHA-256 Checksums
+      - name: Package Release Artifacts, R8 Mapping and SHA-256 Checksums
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           mkdir -p artifacts
-          find app/build/outputs/apk/release/ -type f -name "*.apk" -exec cp {} artifacts/ \;
-          find app/build/outputs/bundle/release/ -type f -name "*.aab" -exec cp {} artifacts/ \;
+          cp app/build/outputs/apk/release/app-release.apk "artifacts/FileWise-${VERSION_NAME}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "artifacts/FileWise-${VERSION_NAME}.aab"
+          if [[ -f app/build/outputs/mapping/release/mapping.txt ]]; then
+            cp app/build/outputs/mapping/release/mapping.txt "artifacts/FileWise-${VERSION_NAME}-mapping.txt"
+          fi
           cd artifacts
           for file in *; do
-            sha256sum "$file" > "$file.sha256"
+            sha256sum "$file" > "${file}.sha256"
           done
 
       - name: Publish Artifacts to GitHub Release
