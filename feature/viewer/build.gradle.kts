@@ -12,6 +12,4 @@ android {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:domain"))
-    testImplementation(libs.mockito.core)
-    testImplementation(libs.mockito.kotlin)
 }

@@ -1,5 +1,6 @@
 package com.lianglliu.filewise.feature.recent
 
+import com.lianglliu.filewise.core.designsystem.icons.FwIcons
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,9 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DataObject
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lianglliu.filewise.core.designsystem.R
@@ -46,8 +45,14 @@ fun RecentScreen(
     recentFiles: List<RecentFileItem>,
     onOpenFile: (RecentFileItem) -> Unit,
     onRemoveFile: (RecentFileItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLoading: Boolean = false
 ) {
+    if (isLoading) {
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
+
     AnimatedContent(
         targetState = recentFiles.isEmpty(),
         transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -71,7 +76,7 @@ fun RecentScreen(
                     Text(
                         text = stringResource(R.string.recent_empty_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -108,9 +113,10 @@ private fun RecentFileRow(
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         val icon = when (item.viewerType) {
-            ViewerType.JSON -> Icons.Default.DataObject
-            ViewerType.IMAGE -> Icons.Default.Image
-            else -> Icons.Default.Description
+            ViewerType.JSON -> FwIcons.DataObject
+            ViewerType.IMAGE -> FwIcons.Image
+            ViewerType.HEX -> FwIcons.Code
+            ViewerType.TEXT -> FwIcons.Description
         }
         Icon(
             imageVector = icon,
@@ -124,22 +130,22 @@ private fun RecentFileRow(
                 text = item.displayName.bidiIsolate(),
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = formatBytes(item.sizeBytes),
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.outline
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         IconButton(onClick = onRemove) {
             Icon(
                 Icons.Default.Close,
-                contentDescription = stringResource(R.string.action_remove, item.displayName),
-                tint = MaterialTheme.colorScheme.outline,
+                contentDescription = stringResource(R.string.action_remove, item.displayName.bidiIsolate()),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }
     }
 }
-

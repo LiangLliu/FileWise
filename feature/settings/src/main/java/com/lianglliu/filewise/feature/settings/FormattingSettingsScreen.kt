@@ -14,7 +14,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -42,11 +42,11 @@ fun FormattingSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showIndentStyleDialog by remember { mutableStateOf(false) }
-    var showTabSizeDialog by remember { mutableStateOf(false) }
-    var showEolDialog by remember { mutableStateOf(false) }
-    var showBraceStyleDialog by remember { mutableStateOf(false) }
-    var showSqlCaseDialog by remember { mutableStateOf(false) }
+    var showIndentStyleDialog by rememberSaveable { mutableStateOf(false) }
+    var showTabSizeDialog by rememberSaveable { mutableStateOf(false) }
+    var showEolDialog by rememberSaveable { mutableStateOf(false) }
+    var showBraceStyleDialog by rememberSaveable { mutableStateOf(false) }
+    var showSqlCaseDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showIndentStyleDialog) {
         IndentStyleDialog(

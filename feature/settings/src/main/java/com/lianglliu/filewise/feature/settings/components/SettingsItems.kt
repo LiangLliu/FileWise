@@ -10,6 +10,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -36,11 +37,11 @@ fun SettingsSectionHeader(
 @Composable
 fun SettingsSwitchItem(
     headline: String,
-    supporting: String? = null,
-    icon: ImageVector? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    icon: ImageVector? = null
 ) {
     ListItem(
         headlineContent = { Text(headline) },
@@ -66,17 +67,41 @@ fun SettingsSwitchItem(
 @Composable
 fun SettingsClickableItem(
     headline: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     supporting: String? = null,
     icon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    enabled: Boolean = true
 ) {
+    val rowModifier = if (enabled) {
+        modifier.clickable(role = Role.Button, onClick = onClick)
+    } else {
+        modifier.alpha(0.38f)
+    }
     ListItem(
         headlineContent = { Text(headline) },
         supportingContent = supporting?.let { { Text(it) } },
         leadingContent = icon?.let { { Icon(it, contentDescription = null) } },
         trailingContent = trailingIcon?.let { { Icon(it, contentDescription = null) } },
-        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
+        modifier = rowModifier
+    )
+}
+
+/**
+ * Non-interactive informational row for Settings screens (no fake Role.Button or ripple).
+ */
+@Composable
+fun SettingsInfoItem(
+    headline: String,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    icon: ImageVector? = null
+) {
+    ListItem(
+        headlineContent = { Text(headline) },
+        supportingContent = supporting?.let { { Text(it) } },
+        leadingContent = icon?.let { { Icon(it, contentDescription = null) } },
+        modifier = modifier
     )
 }

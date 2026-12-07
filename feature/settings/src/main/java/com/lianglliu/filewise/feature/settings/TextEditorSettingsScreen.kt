@@ -1,14 +1,12 @@
 package com.lianglliu.filewise.feature.settings
 
+import com.lianglliu.filewise.core.designsystem.icons.FwIcons
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.WrapText
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -18,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lianglliu.filewise.core.designsystem.R
@@ -71,7 +70,7 @@ fun TextEditorSettingsScreen(
                 SettingsSwitchItem(
                     headline = stringResource(R.string.settings_line_numbers),
                     supporting = stringResource(R.string.settings_line_numbers_desc),
-                    icon = Icons.Default.FormatListNumbered,
+                    icon = FwIcons.FormatListNumbered,
                     checked = showLineNumbers,
                     onCheckedChange = onSetShowLineNumbers
                 )
@@ -80,7 +79,7 @@ fun TextEditorSettingsScreen(
                 SettingsSwitchItem(
                     headline = stringResource(R.string.settings_wrap_lines),
                     supporting = stringResource(R.string.settings_wrap_lines_desc),
-                    icon = Icons.AutoMirrored.Filled.WrapText,
+                    icon = FwIcons.WrapText,
                     checked = wrapLines,
                     onCheckedChange = onSetWrapLines
                 )
@@ -93,24 +92,28 @@ fun TextEditorSettingsScreen(
             }
             item {
                 val indentDesc = when (formatting.indentStyle) {
-                    IndentStyle.SPACES -> stringResource(R.string.formatting_tab_size_desc, formatting.tabSize)
+                    IndentStyle.SPACES -> pluralStringResource(
+                        R.plurals.formatting_tab_size_desc,
+                        formatting.tabSize,
+                        formatting.tabSize
+                    )
                     IndentStyle.TABS -> stringResource(R.string.formatting_indent_style_tabs)
                 }
                 val eolDesc = when (formatting.endOfLine) {
-                    EndOfLine.LF -> "LF"
-                    EndOfLine.CRLF -> "CRLF"
+                    EndOfLine.LF -> stringResource(R.string.formatting_eol_short_lf)
+                    EndOfLine.CRLF -> stringResource(R.string.formatting_eol_short_crlf)
                     EndOfLine.PRESERVE -> stringResource(R.string.formatting_eol_preserve)
                 }
                 val cleanupDesc = if (formatting.trimTrailingWhitespace) {
                     stringResource(R.string.formatting_trim_trailing)
                 } else {
-                    stringResource(R.string.formatting_section_basic)
+                    stringResource(R.string.formatting_trim_off)
                 }
 
                 SettingsClickableItem(
                     headline = stringResource(R.string.settings_formatting_title),
                     supporting = stringResource(R.string.settings_formatting_summary, indentDesc, eolDesc, cleanupDesc),
-                    icon = Icons.Default.Code,
+                    icon = FwIcons.Code,
                     trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
                     onClick = onOpenFormatting
                 )

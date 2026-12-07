@@ -1,22 +1,11 @@
 package com.lianglliu.filewise.feature.settings.formatting
 
+import com.lianglliu.filewise.core.designsystem.icons.FwIcons
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
-import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
-import androidx.compose.material.icons.automirrored.filled.Segment
-import androidx.compose.material.icons.automirrored.filled.WrapText
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.DataObject
-import androidx.compose.material.icons.filled.IntegrationInstructions
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.SortByAlpha
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lianglliu.filewise.core.designsystem.R
@@ -46,15 +35,21 @@ fun LazyListScope.basicFormattingSection(
         SettingsClickableItem(
             headline = stringResource(R.string.formatting_indent_style),
             supporting = styleDesc,
-            icon = Icons.AutoMirrored.Filled.Segment,
+            icon = FwIcons.Segment,
             onClick = onOpenIndentStyleDialog
         )
     }
     item {
+        val isSpaces = formatting.indentStyle == IndentStyle.SPACES
         SettingsClickableItem(
             headline = stringResource(R.string.formatting_tab_size),
-            supporting = stringResource(R.string.formatting_tab_size_desc, formatting.tabSize),
-            icon = Icons.AutoMirrored.Filled.FormatIndentIncrease,
+            supporting = if (isSpaces) {
+                pluralStringResource(R.plurals.formatting_tab_size_desc, formatting.tabSize, formatting.tabSize)
+            } else {
+                stringResource(R.string.formatting_indent_style_tabs)
+            },
+            icon = FwIcons.FormatIndentIncrease,
+            enabled = isSpaces,
             onClick = onOpenTabSizeDialog
         )
     }
@@ -67,7 +62,7 @@ fun LazyListScope.basicFormattingSection(
         SettingsClickableItem(
             headline = stringResource(R.string.formatting_end_of_line),
             supporting = eolDesc,
-            icon = Icons.AutoMirrored.Filled.KeyboardReturn,
+            icon = FwIcons.KeyboardReturn,
             onClick = onOpenEolDialog
         )
     }
@@ -85,7 +80,7 @@ fun LazyListScope.whitespaceFormattingSection(
         SettingsSwitchItem(
             headline = stringResource(R.string.formatting_trim_trailing),
             supporting = stringResource(R.string.formatting_trim_trailing_desc),
-            icon = Icons.Default.CleaningServices,
+            icon = FwIcons.CleaningServices,
             checked = formatting.trimTrailingWhitespace,
             onCheckedChange = { onUpdate(formatting.copy(trimTrailingWhitespace = it)) }
         )
@@ -94,7 +89,7 @@ fun LazyListScope.whitespaceFormattingSection(
         SettingsSwitchItem(
             headline = stringResource(R.string.formatting_collapse_empty_lines),
             supporting = stringResource(R.string.formatting_collapse_empty_lines_desc),
-            icon = Icons.Default.VerticalAlignTop,
+            icon = FwIcons.VerticalAlignTop,
             checked = formatting.collapseEmptyLines,
             onCheckedChange = { onUpdate(formatting.copy(collapseEmptyLines = it)) }
         )
@@ -103,7 +98,7 @@ fun LazyListScope.whitespaceFormattingSection(
         SettingsSwitchItem(
             headline = stringResource(R.string.formatting_insert_final_newline),
             supporting = stringResource(R.string.formatting_insert_final_newline_desc),
-            icon = Icons.AutoMirrored.Filled.WrapText,
+            icon = FwIcons.WrapText,
             checked = formatting.insertFinalNewline,
             onCheckedChange = { onUpdate(formatting.copy(insertFinalNewline = it)) }
         )
@@ -127,7 +122,7 @@ fun LazyListScope.syntaxFormattingSection(
         SettingsClickableItem(
             headline = stringResource(R.string.formatting_brace_style),
             supporting = braceDesc,
-            icon = Icons.Default.Code,
+            icon = FwIcons.Code,
             onClick = onOpenBraceStyleDialog
         )
     }
@@ -135,7 +130,7 @@ fun LazyListScope.syntaxFormattingSection(
         SettingsSwitchItem(
             headline = stringResource(R.string.formatting_bracket_spacing),
             supporting = stringResource(R.string.formatting_bracket_spacing_desc),
-            icon = Icons.Default.DataObject,
+            icon = FwIcons.DataObject,
             checked = formatting.bracketSpacing,
             onCheckedChange = { onUpdate(formatting.copy(bracketSpacing = it)) }
         )
@@ -155,7 +150,7 @@ fun LazyListScope.languageFormattingSection(
         SettingsSwitchItem(
             headline = stringResource(R.string.formatting_sort_json_keys),
             supporting = stringResource(R.string.formatting_sort_json_keys_desc),
-            icon = Icons.Default.SortByAlpha,
+            icon = FwIcons.SortByAlpha,
             checked = formatting.sortJsonKeys,
             onCheckedChange = { onUpdate(formatting.copy(sortJsonKeys = it)) }
         )
@@ -169,7 +164,7 @@ fun LazyListScope.languageFormattingSection(
         SettingsClickableItem(
             headline = stringResource(R.string.formatting_sql_keyword_case),
             supporting = sqlDesc,
-            icon = Icons.Default.Storage,
+            icon = FwIcons.Storage,
             onClick = onOpenSqlCaseDialog
         )
     }
@@ -177,7 +172,7 @@ fun LazyListScope.languageFormattingSection(
         SettingsSwitchItem(
             headline = stringResource(R.string.formatting_xml_space_self_close),
             supporting = stringResource(R.string.formatting_xml_space_self_close_desc),
-            icon = Icons.Default.IntegrationInstructions,
+            icon = FwIcons.IntegrationInstructions,
             checked = formatting.xmlSpaceBeforeSelfClose,
             onCheckedChange = { onUpdate(formatting.copy(xmlSpaceBeforeSelfClose = it)) }
         )
@@ -196,7 +191,7 @@ fun LazyListScope.automationFormattingSection(
         SettingsSwitchItem(
             headline = stringResource(R.string.formatting_format_on_save),
             supporting = stringResource(R.string.formatting_format_on_save_desc),
-            icon = Icons.Default.Save,
+            icon = FwIcons.Save,
             checked = formatting.formatOnSave,
             onCheckedChange = { onUpdate(formatting.copy(formatOnSave = it)) }
         )

@@ -10,6 +10,7 @@ import com.lianglliu.filewise.core.common.FwError
 import com.lianglliu.filewise.core.common.FwResult
 import com.lianglliu.filewise.core.data.file.FileRepository
 import com.lianglliu.filewise.core.model.Limits
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +39,13 @@ class ImageViewerViewModel(
 
     private fun load() {
         viewModelScope.launch {
-            val descriptor = runCatching { fileRepository.getDescriptor(uri) }.getOrNull()
+            val descriptor = try {
+                fileRepository.getDescriptor(uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
             val title = descriptor?.displayName ?: uri.lastPathSegment ?: ""
             var decodeError: FwError? = null
             val bitmap = withContext(dispatchers.io) {
@@ -56,12 +63,17 @@ class ImageViewerViewModel(
                         maxRejectPixels = Limits.IMAGE_MAX_PIXELS_REJECT,
                         maxDecodePixels = limits.imageMaxPixelsDecoded
                     )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: BitmapLoader.ImageTooLargeException) {
                     decodeError = FwError.ImageTooLarge(e.width, e.height, e.maxRejectPixels)
                     null
-                } catch (_: Throwable) {
+                } catch (_: OutOfMemoryError) {
+                    decodeError = FwError.OutOfMemory
+                    null
+                } catch (t: Throwable) {
                     if (decodeError == null) {
-                        decodeError = FwError.Io("image decode failed")
+                        decodeError = FwError.Io(t.message ?: "image decode failed")
                     }
                     null
                 }
@@ -69,18 +81,13 @@ class ImageViewerViewModel(
             _uiState.value = when {
                 decodeError != null -> ImageViewerUiState.Error(decodeError)
                 bitmap != null -> ImageViewerUiState.Ready(title, bitmap)
-                else -> ImageViewerUiState.Error(FwError.Unknown())
+                else -> ImageViewerUiState.Error(FwError.DecodeFailed("image"))
             }
         }
     }
 
-    override fun onCleared() {
-        super.onCleared()
-        val current = _uiState.value
-        if (current is ImageViewerUiState.Ready && !current.bitmap.isRecycled) {
-            current.bitmap.recycle()
-        }
-    }
+    // 注意：Android 8+（minSdk = 26）Bitmap 原生像素由 NativeAllocationRegistry 随 GC 安全回收；
+    // 在 onCleared() 中主动调用 bitmap.recycle() 会与 Compose RenderThread 退出动画竞态触发崩溃。
 
     companion object {
         fun provideFactory(
@@ -91,6 +98,9 @@ class ImageViewerViewModel(
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(ImageViewerViewModel::class.java)) {
+                    "Unknown ViewModel class: ${modelClass.name}"
+                }
                 return ImageViewerViewModel(uri, fileRepository, dispatchers, limits) as T
             }
         }

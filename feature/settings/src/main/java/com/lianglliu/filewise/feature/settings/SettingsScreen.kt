@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,14 +48,15 @@ fun SettingsScreen(
     onSetWrapLines: (Boolean) -> Unit,
     onSetTabSize: (Int) -> Unit,
     onSetShowLineNumbers: (Boolean) -> Unit,
-    onClearRecentFiles: () -> Unit,
+    onClearRecentFiles: (onComplete: () -> Unit) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onSetFormattingPreferences: (FormattingPreferences) -> Unit = {}
 ) {
     var currentSubScreen by rememberSaveable { mutableStateOf<String?>(null) }
+    val rootListState = rememberLazyListState()
 
-    // Multi-level sub-screen routing
+    // Multi-level sub-screen routing (preserving rootListState across sub-screen roundtrips)
     when (currentSubScreen) {
         "text_editor" -> {
             BackHandler { currentSubScreen = null }
@@ -75,8 +77,8 @@ fun SettingsScreen(
             FormattingSettingsScreen(
                 formatting = userPreferences.formatting,
                 onUpdateFormatting = { updated ->
+                    // setFormattingPreferences 内部已同步写入 KEY_TAB_SIZE，无需并发双写
                     onSetFormattingPreferences(updated)
-                    onSetTabSize(updated.tabSize)
                 },
                 onBack = { currentSubScreen = "text_editor" },
                 modifier = modifier
@@ -85,12 +87,17 @@ fun SettingsScreen(
         }
     }
 
-    var showClearDialog by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    var showThemeDialog by rememberSaveable { mutableStateOf(false) }
+    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val recentClearedToast = stringResource(R.string.toast_recent_cleared)
+    val appVersionName = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "1.0.0" }
+    }
 
     if (showThemeDialog) {
         SingleChoiceDialog(
@@ -133,9 +140,10 @@ fun SettingsScreen(
             confirmText = stringResource(R.string.settings_clear_dialog_confirm),
             isDestructive = true,
             onConfirm = {
-                onClearRecentFiles()
                 showClearDialog = false
-                Toast.makeText(context, recentClearedToast, Toast.LENGTH_SHORT).show()
+                onClearRecentFiles {
+                    Toast.makeText(context, recentClearedToast, Toast.LENGTH_SHORT).show()
+                }
             },
             onDismiss = { showClearDialog = false }
         )
@@ -158,6 +166,7 @@ fun SettingsScreen(
         modifier = modifier
     ) { innerPadding ->
         LazyColumn(
+            state = rootListState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -176,6 +185,7 @@ fun SettingsScreen(
                 onOpenClearDialog = { showClearDialog = true }
             )
             aboutSection(
+                versionName = appVersionName,
                 uriHandler = uriHandler
             )
         }

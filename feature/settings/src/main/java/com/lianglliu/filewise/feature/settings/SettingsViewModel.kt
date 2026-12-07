@@ -11,8 +11,10 @@ import com.lianglliu.filewise.core.model.AppLanguage
 import com.lianglliu.filewise.core.model.FormattingPreferences
 import com.lianglliu.filewise.core.model.ThemeMode
 import com.lianglliu.filewise.core.model.UserPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,15 +26,45 @@ class SettingsViewModel(
     val userPreferences: StateFlow<UserPreferences> = userPreferencesRepository.userPreferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
 
+    /**
+     * 与 Android 13+ 系统“每应用语言”设置对齐：若用户在系统设置中更改了 FileWise 语言，
+     * 同步回 DataStore，避免设置页仍显示旧选项。
+     */
+    fun syncSystemLanguage() {
+        viewModelScope.launch {
+            try {
+                val appLocales = AppCompatDelegate.getApplicationLocales()
+                val detected = if (appLocales.isEmpty) {
+                    AppLanguage.SYSTEM
+                } else {
+                    val tag = appLocales.toLanguageTags()
+                    when {
+                        tag.startsWith("zh", ignoreCase = true) -> AppLanguage.CHINESE
+                        tag.startsWith("en", ignoreCase = true) -> AppLanguage.ENGLISH
+                        else -> AppLanguage.SYSTEM
+                    }
+                }
+                val stored = userPreferencesRepository.userPreferences.first().language
+                if (stored != detected) {
+                    userPreferencesRepository.setLanguage(detected)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // JVM 单测环境下 AppCompatDelegate 不可用，忽略同步
+            }
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
-            runCatching { userPreferencesRepository.setThemeMode(mode) }
+            safeLaunch { userPreferencesRepository.setThemeMode(mode) }
         }
     }
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
-            runCatching {
+            safeLaunch {
                 userPreferencesRepository.setLanguage(language)
                 val locales = if (language.tag.isEmpty()) {
                     LocaleListCompat.getEmptyLocaleList()
@@ -46,31 +78,43 @@ class SettingsViewModel(
 
     fun setWrapLines(wrap: Boolean) {
         viewModelScope.launch {
-            runCatching { userPreferencesRepository.setWrapLines(wrap) }
+            safeLaunch { userPreferencesRepository.setWrapLines(wrap) }
         }
     }
 
     fun setTabSize(tabSize: Int) {
         viewModelScope.launch {
-            runCatching { userPreferencesRepository.setTabSize(tabSize) }
+            safeLaunch { userPreferencesRepository.setTabSize(tabSize) }
         }
     }
 
     fun setShowLineNumbers(show: Boolean) {
         viewModelScope.launch {
-            runCatching { userPreferencesRepository.setShowLineNumbers(show) }
+            safeLaunch { userPreferencesRepository.setShowLineNumbers(show) }
         }
     }
 
     fun setFormattingPreferences(formatting: FormattingPreferences) {
         viewModelScope.launch {
-            runCatching { userPreferencesRepository.setFormattingPreferences(formatting) }
+            safeLaunch { userPreferencesRepository.setFormattingPreferences(formatting) }
         }
     }
 
-    fun clearRecentFiles() {
+    fun clearRecentFiles(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
-            runCatching { recentFilesRepository.clearAll() }
+            safeLaunch {
+                recentFilesRepository.clearAll()
+                onComplete()
+            }
+        }
+    }
+
+    private suspend inline fun safeLaunch(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
         }
     }
 
@@ -81,6 +125,9 @@ class SettingsViewModel(
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
+                    "Unknown ViewModel class: ${modelClass.name}"
+                }
                 return SettingsViewModel(userPreferencesRepository, recentFilesRepository) as T
             }
         }

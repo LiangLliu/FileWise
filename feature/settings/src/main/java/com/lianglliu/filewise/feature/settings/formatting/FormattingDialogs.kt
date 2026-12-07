@@ -1,6 +1,7 @@
 package com.lianglliu.filewise.feature.settings.formatting
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.lianglliu.filewise.core.designsystem.R
 import com.lianglliu.filewise.core.model.BraceStyle
@@ -36,9 +37,9 @@ fun TabSizeDialog(
     SingleChoiceDialog(
         title = stringResource(R.string.formatting_tab_size),
         options = listOf(
-            2 to stringResource(R.string.formatting_tab_size_desc, 2),
-            4 to stringResource(R.string.formatting_tab_size_desc, 4),
-            8 to stringResource(R.string.formatting_tab_size_desc, 8)
+            2 to pluralStringResource(R.plurals.formatting_tab_size_desc, 2, 2),
+            4 to pluralStringResource(R.plurals.formatting_tab_size_desc, 4, 4),
+            8 to pluralStringResource(R.plurals.formatting_tab_size_desc, 8, 8)
         ),
         selectedOption = currentSize,
         onOptionSelected = onSelect,
