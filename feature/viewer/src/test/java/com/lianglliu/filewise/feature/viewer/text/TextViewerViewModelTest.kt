@@ -319,17 +319,17 @@ class TextViewerViewModelTest {
         vm.updateEditText("modified log")
 
         var needSaveAsCalled = false
-        var failureMessage: String? = null
+        var failureError: FwError? = null
         vm.saveEdit(
             onSuccess = {},
-            onFailure = { failureMessage = it },
+            onFailure = { failureError = it },
             onNeedSaveAs = { needSaveAsCalled = true }
         )
         advanceUntilIdle()
 
         // 内存文本保存时，绝不静默假装成功或报错，而是正确回调 onNeedSaveAs 触发系统 SAF 另存为
         assertTrue(needSaveAsCalled)
-        assertEquals(null, failureMessage)
+        assertEquals(null, failureError)
     }
 
     @Test
@@ -397,5 +397,106 @@ class TextViewerViewModelTest {
         // 权限不足只读文件保存时，优雅触发另存为
         assertTrue(needSaveAsCalled)
         assertFalse(failureCalled)
+    }
+
+    @Test
+    fun specialModePreference_preservedAcrossSearchAndClearSearch() = runTest {
+        val md = "# Heading\n\nSome content\n"
+        val repo = FakeTextRepository(md)
+        val vm = TextViewerViewModel(
+            uri = null,
+            initialText = md,
+            initialTitle = "notes.md",
+            fileRepository = repo,
+            dispatchers = testDispatchers(testScheduler),
+            limits = Limits.DEFAULT,
+            charsetDetector = HeuristicCharsetDetector()
+        )
+        advanceUntilIdle()
+
+        // User explicitly switches from Markdown preview to raw text
+        vm.setSpecialModeActive(false)
+        assertFalse((vm.uiState.value as TextViewerUiState.Ready).isSpecialModeActive)
+
+        vm.search("content")
+        advanceUntilIdle()
+        vm.clearSearch()
+        advanceUntilIdle()
+
+        assertFalse(
+            "User's raw text mode preference must stay active after clearing search",
+            (vm.uiState.value as TextViewerUiState.Ready).isSpecialModeActive
+        )
+    }
+
+    @Test
+    fun largeMarkdownPreview_fallsBackToTextAndSetsPreviewTooLargeFlag() = runTest {
+        val repo = object : FileRepository {
+            override suspend fun getDescriptor(uri: Uri) =
+                FileDescriptor(uri.toString(), "huge.md", 10L * 1024 * 1024, "text/markdown")
+            override suspend fun resolveViewerType(uri: Uri) = ViewerType.TEXT
+            override suspend fun scanSecurity(uri: Uri) =
+                com.lianglliu.filewise.core.domain.security.SecurityScanResult.Safe
+            override suspend fun openStream(uri: Uri): FwResult<InputStream> =
+                FwResult.Success(ByteArrayInputStream("# Big\nbody\n".toByteArray()))
+            override suspend fun readHeader(uri: Uri, maxBytes: Int): FwResult<ByteArray> =
+                FwResult.Success("# Big\nbody\n".toByteArray())
+            override suspend fun readFullText(uri: Uri, maxBytes: Long, charset: Charset): FwResult<String> =
+                FwResult.Failure(FwError.TooLarge(10L * 1024 * 1024, maxBytes))
+            override suspend fun saveText(uri: Uri, content: String, charset: Charset) = FwResult.Success(Unit)
+        }
+        val vm = TextViewerViewModel(
+            uri = TestUri("content://dummy/huge.md"),
+            initialText = null,
+            initialTitle = "huge.md",
+            fileRepository = repo,
+            dispatchers = testDispatchers(testScheduler),
+            limits = Limits.DEFAULT,
+            charsetDetector = HeuristicCharsetDetector()
+        )
+        advanceUntilIdle()
+
+        val ready = vm.uiState.value as TextViewerUiState.Ready
+        assertEquals(SpecialViewMode.MARKDOWN, ready.specialViewMode)
+        assertFalse(ready.isSpecialModeActive)
+        assertTrue(ready.previewTooLarge)
+    }
+
+    @Test
+    fun saveEdit_formatOnSaveAndFallbackToSaveToUri_doesNotDoubleFormat() = runTest {
+        val repo = FakeTextRepository("{\"a\":1}")
+        val readonlyUri = TestUri("content://dummy/ro.json")
+        repo.saveResult = FwResult.Failure(FwError.PermissionDenied("readonly"))
+
+        val vm = TextViewerViewModel(
+            uri = readonlyUri,
+            initialText = null,
+            initialTitle = "ro.json",
+            fileRepository = repo,
+            dispatchers = testDispatchers(testScheduler),
+            limits = Limits.DEFAULT,
+            charsetDetector = HeuristicCharsetDetector()
+        )
+        advanceUntilIdle()
+        vm.startEdit()
+
+        val prefs = com.lianglliu.filewise.core.model.FormattingPreferences(formatOnSave = true, tabSize = 2)
+        var needSaveAs = false
+        vm.saveEdit(formatting = prefs, onNeedSaveAs = { needSaveAs = true })
+        advanceUntilIdle()
+        assertTrue(needSaveAs)
+
+        val formattedOnce = (vm.uiState.value as TextViewerUiState.Editing).text
+        assertTrue(formattedOnce.contains("\n"))
+
+        // Now complete Save As to a writable URI
+        repo.saveResult = FwResult.Success(Unit)
+        val destUri = TestUri("content://dummy/rw.json")
+        var saved = false
+        vm.saveToUri(newUri = destUri, formatting = prefs, onSuccess = { saved = true })
+        advanceUntilIdle()
+
+        assertTrue(saved)
+        assertEquals(formattedOnce, repo.content)
     }
 }

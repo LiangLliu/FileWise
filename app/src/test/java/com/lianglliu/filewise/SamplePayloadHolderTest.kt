@@ -36,4 +36,19 @@ class SamplePayloadHolderTest {
         SamplePayloadHolder.consume() // clear any leftovers
         assertNull(SamplePayloadHolder.consume())
     }
+
+    @Test
+    fun isJsonLike_acceptsJsonAndRejectsIniAndTimestampLogs() {
+        assertTrue(SamplePayloadHolder.isJsonLike("""{"a":1}"""))
+        assertTrue(SamplePayloadHolder.isJsonLike("\uFEFF  [1, 2, 3]  "))
+        assertTrue(SamplePayloadHolder.isJsonLike("{}"))
+        assertTrue(SamplePayloadHolder.isJsonLike("[]"))
+        assertTrue(SamplePayloadHolder.isJsonLike("""[{"k":"v"}]"""))
+
+        org.junit.Assert.assertFalse(SamplePayloadHolder.isJsonLike("[section]\nkey=val"))
+        org.junit.Assert.assertFalse(SamplePayloadHolder.isJsonLike("[2026-01-01]"))
+        org.junit.Assert.assertFalse(SamplePayloadHolder.isJsonLike("[2026-01-01 12:00:00] INFO start"))
+        org.junit.Assert.assertFalse(SamplePayloadHolder.isJsonLike("{notjson}"))
+        org.junit.Assert.assertFalse(SamplePayloadHolder.isJsonLike(""))
+    }
 }

@@ -69,4 +69,17 @@ class StreamTextSearcherTest {
         val result = search("错误：文件未找到\n正常行\n错误：超限\n", "错误", charset = charset)
         assertEquals(listOf(0, 2), result.matchLines)
     }
+
+    @Test
+    fun hugeSingleLine_findsNeedlePastTenThousandCharsWithoutEllipsisFalsePositive() = runTest {
+        val longLine = "a".repeat(25_000) + "NEEDLE_AT_25K" + "b".repeat(5_000) + "\nnormal\n"
+        val found = search(longLine, "NEEDLE_AT_25K")
+        assertEquals(listOf(0), found.matchLines)
+        assertEquals(1, found.totalMatches)
+
+        // 不应把显示层截断符 "…" 当作文件内容命中
+        val ellipsis = search(longLine, "…")
+        assertEquals(0, ellipsis.totalMatches)
+        assertTrue(ellipsis.matchLines.isEmpty())
+    }
 }

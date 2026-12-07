@@ -64,4 +64,60 @@ class SecurityExceptionMappingTest {
         // FileNotFoundException 在 SecurityException 之后捕获：文件被删除 ≠ 授权过期
         assertTrue(result.errorOrNull() is FwError.NotFound)
     }
+
+    @Test
+    fun dataSource_blocksFileUriPointingIntoAppSandboxAndMapsToPermissionDenied() = runTest {
+        val sandboxDir = java.io.File(System.getProperty("java.io.tmpdir"), "filewise_sandbox_test")
+        val restrictedDataSource = ContentResolverFileDataSource(resolver, appDataDir = sandboxDir)
+        val evilUri = mock(Uri::class.java)
+        whenever(evilUri.scheme).thenReturn("file")
+        whenever(evilUri.path).thenReturn(java.io.File(sandboxDir, "datastore/user_prefs.pb").path)
+
+        val repository = DefaultFileRepository(restrictedDataSource, FileTypeResolver(), dispatchers(testScheduler))
+        val result = repository.readFullText(evilUri, maxBytes = 1024)
+        assertTrue("Expected PermissionDenied, got ${result.errorOrNull()}", result.errorOrNull() is FwError.PermissionDenied)
+    }
+
+    @Test
+    fun dataSource_blocksProcSelfFileUri() = runTest {
+        val procUri = mock(Uri::class.java)
+        whenever(procUri.scheme).thenReturn("file")
+        whenever(procUri.path).thenReturn("/proc/self/environ")
+
+        val repository = DefaultFileRepository(dataSource, FileTypeResolver(), dispatchers(testScheduler))
+        val result = repository.readHeader(procUri, maxBytes = 256)
+        assertTrue(result.errorOrNull() is FwError.PermissionDenied)
+    }
+
+    @Test
+    fun dataSource_readHeaderBytes_loopsAcrossShortReads() {
+        val payload = ByteArray(100) { it.toByte() }
+        val trickleStream = object : java.io.InputStream() {
+            private var pos = 0
+            override fun read(): Int = if (pos < payload.size) payload[pos++].toInt() and 0xFF else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (pos >= payload.size) return -1
+                val n = minOf(7, len, payload.size - pos)
+                System.arraycopy(payload, pos, b, off, n)
+                pos += n
+                return n
+            }
+        }
+        whenever(resolver.openInputStream(uri)).thenReturn(trickleStream)
+
+        val header = dataSource.readHeaderBytes(uri, maxBytes = 64)
+        org.junit.Assert.assertEquals(64, header?.size)
+        org.junit.Assert.assertArrayEquals(payload.copyOf(64), header)
+    }
+
+    @Test
+    fun dataSource_openOutputStream_fallsBackFromWtToRwtAndW() {
+        val out = java.io.ByteArrayOutputStream()
+        whenever(resolver.openOutputStream(uri, "wt")).thenThrow(IllegalArgumentException("wt unsupported"))
+        whenever(resolver.openOutputStream(uri, "rwt")).thenThrow(UnsupportedOperationException("rwt unsupported"))
+        whenever(resolver.openOutputStream(uri, "w")).thenReturn(out)
+
+        val stream = dataSource.openOutputStream(uri)
+        org.junit.Assert.assertSame(out, stream)
+    }
 }

@@ -108,4 +108,82 @@ class JsonLexerTest {
         assertTrue(result.errorOrNull() is FwError.JsonTooDeep)
         assertEquals(3, (result.errorOrNull() as FwError.JsonTooDeep).maxDepth)
     }
+
+    @Test
+    fun strictRfc8259_rejectsMalformedGrammarAndNumbersAndStrings() {
+        val invalidSamples = listOf(
+            """{"a":}""",
+            """{"a":1 "b":2}""",
+            """{"a":1,}""",
+            """[1,]""",
+            """[1 2]""",
+            """{"a" 1}""",
+            """[01]""",
+            """[1.2.3]""",
+            """[1.]""",
+            """[-]""",
+            "\"raw\nnewline\"",
+            """["\q"]""",
+            """["\u123G"]"""
+        )
+        for (sample in invalidSamples) {
+            val res = JsonLexer().parse(sample)
+            assertTrue("Expected failure for invalid JSON: $sample", res.isFailure)
+        }
+    }
+
+    @Test
+    fun bomPrefix_offsetsRemainAlignedWithTreeModel() {
+        val bomJson = "\uFEFF{\"hello\":\"world\"}"
+        val res = JsonLexer().parse(bomJson)
+        assertTrue(res.isSuccess)
+        val store = res.getOrNull()!!
+        val model = JsonTreeModel(store, bomJson)
+        val rows = model.buildVisibleRows()
+        val entry = rows.first { it.key != null }
+        assertEquals("hello", entry.key)
+        assertEquals("\"world\"", entry.valueSnippet)
+    }
+
+    @Test
+    fun formatter_preservesEmptyKeyWhenSortingKeys() {
+        val json = """{"b":2,"":1,"a":3}"""
+        val formatted = JsonFormatter.format(json, sortKeys = true)
+        assertTrue("Empty key must be preserved:\n$formatted", formatted.contains("\"\": 1"))
+        val emptyIdx = formatted.indexOf("\"\": 1")
+        val aIdx = formatted.indexOf("\"a\": 3")
+        val bIdx = formatted.indexOf("\"b\": 2")
+        assertTrue(emptyIdx < aIdx && aIdx < bIdx)
+    }
+
+    @Test
+    fun formatter_bracketSpacingAndBomMinify() {
+        assertEquals("{ }", JsonFormatter.format("{}", bracketSpacing = true, insertFinalNewline = false))
+        assertEquals("{}", JsonFormatter.format("{}", bracketSpacing = false, insertFinalNewline = false))
+        val minified = JsonFormatter.minify("\uFEFF{ \"a\" : 1 }")
+        assertEquals("{\"a\":1}", minified)
+    }
+
+    @Test
+    fun deepNesting512_iterativeTreeAndFormatterAvoidStackOverflow() {
+        val depth = 512
+        val deepJson = "[".repeat(depth) + "1" + "]".repeat(depth)
+        val res = JsonLexer(maxDepth = 512).parse(deepJson)
+        assertTrue("Depth 512 should parse within maxDepth=512", res.isSuccess)
+        val store = res.getOrNull()!!
+        val model = JsonTreeModel(store, deepJson)
+        model.expandAll()
+        val rows = model.buildVisibleRows()
+        assertEquals(depth + 1, rows.size)
+
+        val formatted = JsonFormatter.format(deepJson, sortKeys = true)
+        assertTrue(formatted.contains("1"))
+    }
+
+    @Test
+    fun unclosedDeepBraces_streamFormatterCapsIndentWithoutOom() {
+        val malicious = "{".repeat(20_000)
+        val formatted = JsonFormatter.format(malicious, indentSpaces = 2)
+        assertTrue(formatted.isNotEmpty())
+    }
 }

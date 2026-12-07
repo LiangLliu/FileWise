@@ -206,17 +206,17 @@ class JsonViewerViewModelTest {
         assertEquals("sample.json", vm.getSuggestedFileName())
 
         var needSaveAsCalled = false
-        var failureMessage: String? = null
+        var failureError: FwError? = null
         vm.saveContent(
             onSuccess = {},
-            onFailure = { failureMessage = it },
+            onFailure = { failureError = it },
             onNeedSaveAs = { needSaveAsCalled = true }
         )
         advanceUntilIdle()
 
         // 绝不报错 "No file"，而是正确回调 onNeedSaveAs 触发 SAF 另存为
         assertTrue(needSaveAsCalled)
-        assertEquals(null, failureMessage)
+        assertEquals(null, failureError)
     }
 
     @Test
@@ -305,5 +305,68 @@ class JsonViewerViewModelTest {
         // 只读文件保存受阻时，优雅回退到另存为，保障用户修改不丢失
         assertTrue(needSaveAsCalled)
         assertFalse(failureCalled)
+    }
+
+    @Test
+    fun editInvalidJson_preservesEditorWithInlineErrorAndDiscardRestoresCleanContent() = runTest {
+        val repo = FakeViewerFileRepository()
+        val vm = JsonViewerViewModel(
+            uri = null,
+            initialRawJson = """{"ok":true}""",
+            initialTitle = "config.json",
+            fileRepository = repo,
+            dispatchers = dispatchers(testScheduler)
+        )
+        advanceUntilIdle()
+
+        vm.toggleEditMode(true)
+        vm.updateRawText("""{"ok":}""") // syntax error
+
+        // Attempting to exit edit mode or format must keep the editor open and report inline editError
+        vm.toggleEditMode(false)
+        advanceUntilIdle()
+        val stateAfterExit = vm.uiState.value as JsonViewerUiState.Tree
+        assertTrue("Editor must remain open so user edits are not lost", stateAfterExit.isEditing)
+        assertTrue("Inline syntax error should be populated", stateAfterExit.editError is FwError.JsonSyntax)
+        assertEquals("""{"ok":}""", stateAfterExit.rawJson)
+        assertTrue(stateAfterExit.isDirty)
+
+        // Discarding restores the last saved valid JSON and closes the editor
+        vm.discardEdit()
+        advanceUntilIdle()
+        val restored = vm.uiState.value as JsonViewerUiState.Tree
+        assertFalse(restored.isEditing)
+        assertFalse(restored.isDirty)
+        assertEquals(null, restored.editError)
+        assertEquals("""{"ok":true}""", restored.rawJson)
+    }
+
+    @Test
+    fun saveContent_withFormatOnSave_formatsBeforeWriting() = runTest {
+        val repo = FakeViewerFileRepository()
+        val fileUri = TestUri("content://dummy/compact.json")
+        val vm = JsonViewerViewModel(
+            uri = fileUri,
+            initialRawJson = """{"b":2,"a":1}""",
+            initialTitle = "compact.json",
+            fileRepository = repo,
+            dispatchers = dispatchers(testScheduler)
+        )
+        advanceUntilIdle()
+
+        var saved = false
+        vm.saveContent(
+            formatting = com.lianglliu.filewise.core.model.FormattingPreferences(
+                formatOnSave = true,
+                sortJsonKeys = true,
+                tabSize = 2
+            ),
+            onSuccess = { saved = true }
+        )
+        advanceUntilIdle()
+
+        assertTrue(saved)
+        assertTrue("Saved content must be formatted with newlines:\n${repo.rawText}", repo.rawText.contains("\n"))
+        assertTrue(repo.rawText.indexOf("\"a\"") < repo.rawText.indexOf("\"b\""))
     }
 }

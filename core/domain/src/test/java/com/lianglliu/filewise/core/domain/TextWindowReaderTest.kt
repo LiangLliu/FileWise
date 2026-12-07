@@ -102,4 +102,26 @@ class TextWindowReaderTest {
         assertTrue(window.lines.isEmpty())
         assertTrue(window.isPartial)
     }
+
+    @Test
+    fun utf16Be_skipLines_doesNotMiscountU0A00AsNewline() = runTest {
+        val charset = StandardCharsets.UTF_16BE
+        val bom = byteArrayOf(0xFE.toByte(), 0xFF.toByte())
+        // Line 0 contains U+0A00 (bytes 0A 00), Line 1 is "target"
+        val data = bom + "\u0A00abc\ntarget\n".toByteArray(charset)
+        val bigReader = TextWindowReader(maxWindowBytes = 4096)
+        val window = bigReader.readWindow(opener(data), listOf(LineAnchor(0, 0)), charset, startLine = 1, maxLines = 5)
+        assertEquals(listOf("target"), window.lines)
+    }
+
+    @Test
+    fun utf8MultiByteSplitAtWindowBoundary_doesNotEmitReplacementChar() = runTest {
+        // 每行 1 个汉字 (3 字节) + \n (1 字节) = 4 字节；设置 maxWindowBytes = 5 恰好切在第二个汉字中间
+        val tinyReader = TextWindowReader(maxWindowBytes = 5)
+        val data = "中\n文\n测\n".toByteArray(StandardCharsets.UTF_8)
+        val window = tinyReader.readWindow(opener(data), listOf(LineAnchor(0, 0)), StandardCharsets.UTF_8, 0, 10)
+        assertTrue(window.isPartial)
+        assertEquals("中", window.lines.first())
+        assertFalse("Must not contain replacement char U+FFFD: ${window.lines}", window.lines.any { it.contains('\uFFFD') })
+    }
 }

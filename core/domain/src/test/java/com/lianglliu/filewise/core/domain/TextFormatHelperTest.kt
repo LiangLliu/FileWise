@@ -97,4 +97,32 @@ class TextFormatHelperTest {
         assertTrue(lines.any { it.trim() == "{" })
         assertTrue(lines.any { it.startsWith("\t") })
     }
+
+    @Test
+    fun formatsPythonAndYaml_preservesSemanticIndentation() {
+        val py = "def add(a, b):\n    if a > 0:\n        return a + b\n    return b"
+        val formattedPy = TextFormatHelper.format(py, "script.py")
+        assertTrue("Python 4-space indent preserved:\n$formattedPy", formattedPy.contains("    if a > 0:"))
+        assertTrue("Python 8-space indent preserved:\n$formattedPy", formattedPy.contains("        return a + b"))
+
+        val yaml = "server:\n  host: localhost\n  ports:\n    - 8080"
+        val formattedYaml = TextFormatHelper.format(yaml, "config.yaml")
+        assertTrue("YAML indent preserved:\n$formattedYaml", formattedYaml.contains("  host: localhost"))
+        assertTrue("YAML nested indent preserved:\n$formattedYaml", formattedYaml.contains("    - 8080"))
+    }
+
+    @Test
+    fun formatsIniFile_notMisclassifiedAsJson() {
+        val ini = "[section]\nkey = value   \n"
+        val formatted = TextFormatHelper.format(ini, "settings.ini")
+        assertTrue(formatted.contains("[section]\nkey = value"))
+    }
+
+    @Test
+    fun formatsXmlStartingWithComment_whenExtensionIsTxt() {
+        val xmlWithComment = "<!-- header --><root><item/></root>"
+        val formatted = TextFormatHelper.format(xmlWithComment, "snippet.txt", tabSize = 2)
+        assertTrue("XML with leading comment should be formatted:\n$formatted", formatted.contains("\n"))
+        assertTrue(formatted.contains("<item />"))
+    }
 }

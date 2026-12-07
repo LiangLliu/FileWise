@@ -22,4 +22,15 @@ class LimitsTest {
         assertTrue(lowEnd.textFullLoadMax < Limits.DEFAULT.textFullLoadMax)
         assertTrue(highEnd.textFullLoadMax > Limits.DEFAULT.textFullLoadMax)
     }
+
+    @Test
+    fun limits_nonPositiveMemoryClass_clampedSafely() {
+        val zero = Limits.forMemoryClass(0)
+        val neg = Limits.forMemoryClass(-128)
+        assertTrue(zero.readHardCap >= 16L * 1024L * 1024L)
+        assertTrue(zero.textFullLoadMax > 0L)
+        assertEquals(zero.readHardCap, neg.readHardCap)
+        assertEquals(zero.textFullLoadMax, neg.textFullLoadMax)
+        assertEquals(zero.jsonTreeMax, neg.jsonTreeMax)
+    }
 }

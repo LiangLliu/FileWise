@@ -159,4 +159,62 @@ class DefaultFileRepositoryTest {
         assertTrue(error is FwError.SecurityThreat)
         assertEquals("EICAR-Standard-AV-Test", (error as FwError.SecurityThreat).threatName)
     }
+
+    @Test
+    fun inspectUri_returnsDescriptorTypeAndSecurityInSinglePass() = runTest {
+        val fakeSource = FakeFileDataSource().apply {
+            descriptor = FileDescriptor("content://dummy", "data.json", 42, "application/json")
+            fileBytes = """{"ok":true}""".toByteArray()
+        }
+        val repository = DefaultFileRepository(fakeSource, FileTypeResolver(), dispatchers = dispatchers(testScheduler))
+        val inspection = repository.inspectUri(mock(Uri::class.java))
+        assertTrue(inspection is FwResult.Success)
+        val info = (inspection as FwResult.Success).data
+        assertEquals("data.json", info.descriptor.displayName)
+        assertEquals(ViewerType.JSON, info.viewerType)
+        assertEquals(com.lianglliu.filewise.core.domain.security.SecurityScanResult.Safe, info.securityResult)
+    }
+
+    @Test
+    fun readFullText_longMaxValueCap_doesNotOverflowToNegative() = runTest {
+        val fakeSource = FakeFileDataSource().apply {
+            descriptor = FileDescriptor("content://dummy", "ok.txt", 5, "text/plain")
+            fileBytes = "hello".toByteArray()
+        }
+        val repository = DefaultFileRepository(fakeSource, FileTypeResolver(), dispatchers = dispatchers(testScheduler))
+        val result = repository.readFullText(mock(Uri::class.java), Long.MAX_VALUE)
+        assertTrue(result is FwResult.Success)
+        assertEquals("hello", (result as FwResult.Success).data)
+    }
+
+    @Test
+    fun repository_propagatesCancellationExceptionWithoutSwallowing() = runTest {
+        val cancellingSource = object : FileDataSource {
+            override fun getFileDescriptor(uri: Uri) = throw kotlinx.coroutines.CancellationException("cancelled")
+            override fun openInputStream(uri: Uri) = throw kotlinx.coroutines.CancellationException("cancelled")
+            override fun openOutputStream(uri: Uri) = throw kotlinx.coroutines.CancellationException("cancelled")
+            override fun readHeaderBytes(uri: Uri, maxBytes: Int) = throw kotlinx.coroutines.CancellationException("cancelled")
+        }
+        val repository = DefaultFileRepository(cancellingSource, FileTypeResolver(), dispatchers = dispatchers(testScheduler))
+        var caught = false
+        try {
+            repository.readHeader(mock(Uri::class.java), 128)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            caught = true
+        }
+        assertTrue("CancellationException must never be swallowed into FwResult.Failure", caught)
+    }
+
+    @Test
+    fun readFullText_mapsOutOfMemoryErrorToFwErrorOom() = runTest {
+        val oomSource = object : FileDataSource {
+            override fun getFileDescriptor(uri: Uri) = FileDescriptor("content://dummy", "a.txt", 10, "text/plain")
+            override fun openInputStream(uri: Uri): InputStream? = throw OutOfMemoryError("simulated OOM")
+            override fun openOutputStream(uri: Uri) = null
+            override fun readHeaderBytes(uri: Uri, maxBytes: Int) = ByteArray(0)
+        }
+        val repository = DefaultFileRepository(oomSource, FileTypeResolver(), dispatchers = dispatchers(testScheduler))
+        val result = repository.readFullText(mock(Uri::class.java), 1024)
+        assertEquals(FwError.OutOfMemory, result.errorOrNull())
+    }
 }

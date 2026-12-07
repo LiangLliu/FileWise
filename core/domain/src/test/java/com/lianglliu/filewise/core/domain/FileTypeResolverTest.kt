@@ -50,7 +50,9 @@ class FileTypeResolverTest {
         for (file in developerFiles) {
             assertEquals("Failed for $file", ViewerType.TEXT, resolver.resolve(null, file, null))
         }
-        assertEquals(ViewerType.JSON, resolver.resolve(null, "package.jsonc", null))
+        assertEquals(ViewerType.TEXT, resolver.resolve(null, "package.jsonc", null))
+        assertEquals(ViewerType.TEXT, resolver.resolve(null, "events.jsonl", null))
+        assertEquals(ViewerType.JSON, resolver.resolve(null, "map.geojson", null))
     }
 
     @Test

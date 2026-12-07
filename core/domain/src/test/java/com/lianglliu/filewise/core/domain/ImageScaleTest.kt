@@ -27,5 +27,14 @@ class ImageScaleTest {
     fun degenerateDimensions_returnOne() {
         assertEquals(1, computeInSampleSize(0, 0, maxPixels = 40_000_000L))
         assertEquals(1, computeInSampleSize(-1, 100, maxPixels = 40_000_000L))
+        assertEquals(1, computeInSampleSize(100, 100, maxPixels = 0L))
+    }
+
+    @Test
+    fun extremeAspectRatio_clampsAxisToAvoidGpuTextureCrash() {
+        val sample = computeInSampleSize(1, 100_000_000, maxPixels = 40_000_000L)
+        // Must downscale enough that 100M / sample <= 16384 (and total pixels <= 40M)
+        assertEquals(true, 100_000_000L / sample <= 16_384L)
+        assertEquals(0, sample and (sample - 1)) // power of two
     }
 }

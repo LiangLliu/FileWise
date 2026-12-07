@@ -112,6 +112,6 @@ class HexViewerViewModelTest {
         val state = vm.uiState.value
         assertTrue(state is HexViewerUiState.Error)
         val errorState = state as HexViewerUiState.Error
-        assertTrue(errorState.error is com.lianglliu.filewise.core.common.FwError.PermissionDenied)
+        assertTrue(errorState.error is com.lianglliu.filewise.core.common.FwError.UriExpired)
     }
 }
