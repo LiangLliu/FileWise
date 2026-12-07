@@ -2,34 +2,68 @@
     <string name="app_name">FileWise</string>
 
     <!-- Main Screen & Input -->
-    <string name="home_paste_clipboard">Paste Clipboard</string>
+    <string name="home_paste_clipboard">Paste from Clipboard</string>
+    <string name="home_paste_subtitle">Inspect JSON, logs, or plain text</string>
     <string name="home_open_file">Open File</string>
-    <string name="recent_title">Recent Files</string>
+    <string name="home_search_recent">Search recent files</string>
+    <string name="home_samples_label">Try a sample</string>
     <string name="recent_empty_title">No recent files</string>
-    <string name="recent_empty_desc">Open a file or paste JSON to start</string>
-    <string name="sample_json_title">Sample JSON</string>
-    <string name="sample_log_title">Sample Log</string>
+    <string name="recent_empty_desc">Open a local file or paste from clipboard to start inspecting</string>
+    <string name="recent_search_empty">No matching files</string>
+    <string name="recent_filter_all">All</string>
+    <string name="recent_filter_json">JSON</string>
+    <string name="recent_filter_text">Text &amp; Code</string>
+    <string name="recent_filter_image">Image</string>
+    <string name="recent_filter_hex">Hex</string>
+    <string name="recent_bucket_today">Today</string>
+    <string name="recent_bucket_yesterday">Yesterday</string>
+    <string name="recent_bucket_earlier">Earlier</string>
+    <string name="recent_time_just_now">Just now</string>
+    <plurals name="recent_time_minutes_ago">
+        <item quantity="one">%1$d min ago</item>
+        <item quantity="other">%1$d mins ago</item>
+    </plurals>
+    <plurals name="recent_time_hours_ago">
+        <item quantity="one">%1$d hr ago</item>
+        <item quantity="other">%1$d hrs ago</item>
+    </plurals>
+    <string name="snackbar_recent_removed">Removed %1$s</string>
+    <string name="sample_json_title">sample.json</string>
+    <string name="sample_log_title">sample.log</string>
     <string name="guide_set_default_title">How to set as default opener</string>
     <string name="guide_set_default_body">1. Open a file from a file manager or chat app.\n2. Tap Open and choose FileWise.\n3. Select Always — files open here instantly next time.</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
-    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_appearance">Appearance &amp; Language</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">Auto</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic Color</string>
+    <string name="settings_dynamic_color_desc">Match colors to your system wallpaper</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">Follow System</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_zh">简体中文</string>
 
-    <string name="settings_section_viewers">File Viewers</string>
-    <string name="settings_viewer_text_title">Text &amp; Code</string>
-    <string name="settings_viewer_text_desc">Line numbers, word wrapping, indentation &amp; formatting rules</string>
-    <string name="settings_text_title">Text &amp; Code Preferences</string>
-    <string name="settings_text_section_display">Display &amp; Reading</string>
-    <string name="settings_text_section_formatting">Formatting &amp; Style</string>
+    <string name="settings_section_reading">Reading &amp; Editor</string>
+    <string name="display_sheet_title">Display &amp; Reading</string>
+    <string name="settings_font_size">Code Font Size</string>
+    <string name="settings_font_size_sample">val ready = true // %1$dsp</string>
+    <string name="settings_section_tips_privacy">Tips &amp; Privacy</string>
+    <string name="settings_default_opener">Set as Default Opener</string>
+    <string name="settings_default_opener_desc">Open files from chat apps and file managers directly</string>
+    <string name="formatting_preview_title">Live Preview</string>
+    <string name="formatting_preview_code">Code</string>
+    <string name="formatting_reset_defaults">Reset to defaults</string>
+    <string name="snackbar_formatting_reset">Formatting rules reset to defaults</string>
+    <string name="formatting_eol_short_preserve">Preserve</string>
+    <string name="formatting_brace_short_same">K&amp;R</string>
+    <string name="formatting_brace_short_new">Allman</string>
+    <string name="formatting_sql_short_upper">UPPER</string>
+    <string name="formatting_sql_short_lower">lower</string>
+    <string name="formatting_sql_short_preserve">Keep</string>
 
     <string name="settings_line_numbers">Line Numbers</string>
     <string name="settings_line_numbers_desc">Display line numbers on the left margin</string>
@@ -50,9 +84,6 @@
         <item quantity="other">%1$d spaces</item>
     </plurals>
     <string name="formatting_end_of_line">Line Endings (EOL)</string>
-    <string name="formatting_eol_lf">LF (\\n - Unix/macOS)</string>
-    <string name="formatting_eol_crlf">CRLF (\\r\\n - Windows)</string>
-    <string name="formatting_eol_preserve">Preserve Original</string>
     <string name="formatting_eol_short_lf">LF</string>
     <string name="formatting_eol_short_crlf">CRLF</string>
 
@@ -67,8 +98,6 @@
 
     <string name="formatting_section_syntax">Braces &amp; Syntax</string>
     <string name="formatting_brace_style">Brace Placement</string>
-    <string name="formatting_brace_style_same_line">K&amp;R / 1TBS (Same line)</string>
-    <string name="formatting_brace_style_new_line">Allman (New line)</string>
     <string name="formatting_bracket_spacing">Object Bracket Spacing</string>
     <string name="formatting_bracket_spacing_desc">Insert spaces inside brackets: { foo: bar }</string>
 
@@ -76,9 +105,6 @@
     <string name="formatting_sort_json_keys">Sort JSON Keys</string>
     <string name="formatting_sort_json_keys_desc">Sort object keys alphabetically when formatting</string>
     <string name="formatting_sql_keyword_case">SQL Keywords Case</string>
-    <string name="formatting_sql_case_upper">UPPERCASE</string>
-    <string name="formatting_sql_case_lower">lowercase</string>
-    <string name="formatting_sql_case_preserve">Preserve Input</string>
     <string name="formatting_xml_space_self_close">XML Space Before Self-Close</string>
     <string name="formatting_xml_space_self_close_desc">Render &lt;tag /&gt; instead of &lt;tag/&gt;</string>
 
@@ -86,7 +112,6 @@
     <string name="formatting_format_on_save">Format on Save</string>
     <string name="formatting_format_on_save_desc">Automatically format file when clicking save</string>
 
-    <string name="settings_section_privacy">Privacy &amp; Storage</string>
     <string name="settings_clear_recent">Clear Recent Files</string>
     <string name="settings_clear_recent_desc">Remove all opened files from the home list</string>
     <string name="settings_clear_dialog_title">Clear Recent Files</string>
@@ -107,6 +132,11 @@
     <string name="action_share">Share</string>
     <string name="action_search">Search</string>
     <string name="action_close_search">Close search</string>
+    <string name="action_clear_search">Clear search</string>
+    <string name="action_decrease_font_size">Decrease font size</string>
+    <string name="action_increase_font_size">Increase font size</string>
+    <string name="action_toggle_controls">Toggle toolbar visibility</string>
+    <string name="action_retry">Retry</string>
     <string name="action_format">Format</string>
     <string name="action_minify">Minify</string>
     <string name="action_change_encoding">Encoding</string>
@@ -128,6 +158,57 @@
     <string name="action_discard">Discard</string>
     <string name="action_keep_editing">Keep Editing</string>
     <string name="action_open_safe_hex">Inspect in Safe Read-Only Hex Mode</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_open">Open</string>
+    <string name="action_remove_short">Remove</string>
+    <string name="action_display_options">Display options</string>
+    <string name="action_go_to_line">Go to Line</string>
+    <string name="action_jump">Jump</string>
+    <string name="action_case_sensitive">Match case</string>
+    <string name="action_copy_path">Copy Path</string>
+    <string name="action_copy_value">Copy Value</string>
+    <string name="action_copy_key">Copy Key</string>
+    <string name="action_copy_code">Copy code</string>
+    <string name="action_rotate_right">Rotate 90°</string>
+
+    <string name="dialog_go_to_line_hint">Line number (1–%1$d)</string>
+    <string name="viewer_status_line">Ln %1$d / %2$d</string>
+    <plurals name="viewer_status_csv_rows">
+        <item quantity="one">%1$d row</item>
+        <item quantity="other">%1$d rows</item>
+    </plurals>
+    <plurals name="viewer_status_csv_cols">
+        <item quantity="one">%1$d col</item>
+        <item quantity="other">%1$d cols</item>
+    </plurals>
+    <string name="viewer_status_csv_dims_format">%1$s · %2$s</string>
+    <string name="viewer_mode_raw">Raw</string>
+    <string name="viewer_mode_source">Source</string>
+    <string name="json_inspector_title">Node Details</string>
+    <string name="json_inspector_path">JSONPath</string>
+    <string name="json_inspector_key">Key</string>
+    <string name="json_inspector_value">Value</string>
+    <string name="json_value_truncated_hint">Preview truncated; Copy Value copies full content</string>
+    <string name="json_save_invalid_hint">Fix JSON syntax errors before saving</string>
+    <string name="csv_cell_title">Cell Content</string>
+    <string name="csv_cell_position">Row %1$d · %2$s</string>
+    <string name="hex_jump_offset">Jump to Offset</string>
+    <string name="hex_jump_hint">Hex (e.g. 0x400) or decimal</string>
+    <string name="hex_jump_range_hint">Range: 0x0 – 0x%1$s</string>
+    <string name="hex_jump_invalid">Enter a valid offset within range</string>
+    <string name="hex_header_offset">OFFSET</string>
+    <string name="hex_header_ascii">ASCII</string>
+    <string name="hex_bytes_per_row">%1$dB</string>
+    <plurals name="hex_bytes_per_row_desc">
+        <item quantity="one">%1$d byte per row, tap to toggle</item>
+        <item quantity="other">%1$d bytes per row, tap to toggle</item>
+    </plurals>
+    <string name="hex_offset_pill_desc">Current offset %1$s, tap to jump</string>
+    <string name="hex_page_load_failed">Failed to load hex data</string>
+    <string name="image_bg_checker">Checkerboard background</string>
+    <string name="image_bg_dark">Dark background</string>
+    <string name="image_bg_light">Light background</string>
+    <string name="image_meta_format">%1$d × %2$d · %3$s · %4$d%%</string>
 
     <!-- Dialogs & Toasts -->
     <string name="dialog_unsaved_title">Unsaved Changes</string>
@@ -142,8 +223,9 @@
     <string name="toast_content_too_large_copy">Content too large to copy directly (limit: %1$s)</string>
     <string name="toast_content_too_large_share">Content too large to share as plain text (limit: %1$s)</string>
     <string name="toast_preview_too_large">File too large for rich preview; showing streaming text instead</string>
-    <string name="toast_edit_too_large">File exceeds safe editing limit (%1$s)</string>
     <string name="toast_file_truncated_cap">File exceeds safety read cap (%1$s); showing initial portion</string>
+    <string name="toast_share_failed">Unable to share this file</string>
+    <string name="dialog_save_as_readonly_title">Read-Only File</string>
     <string name="err_save_permission_denied">Current file is read-only. Please save as a new copy.</string>
 
     <!-- Error Presentation -->
@@ -197,7 +279,6 @@
     <string name="shared_text_title">Shared Text</string>
     <string name="search_hint">Search in file</string>
     <string name="search_no_matches">No matches</string>
-    <string name="search_match_position">%1$d of %2$d</string>
     <plurals name="search_overflow">
         <item quantity="one">More than %1$d match; showing initial results.</item>
         <item quantity="other">More than %1$d matches; showing initial results.</item>
@@ -212,13 +293,17 @@
     <string name="viewer_empty_file">File is empty</string>
     <string name="sample_log_content" tools:ignore="TypographyDashes">2026-08-20 22:00:00 [INFO] FileWise initialized.\n2026-08-20 22:00:01 [DEBUG] Streaming line index built.\n2026-08-20 22:00:02 [INFO] Ready.</string>
     <string name="viewer_mode_tree">Tree View</string>
-    <string name="viewer_mode_text">Text</string>
     <string name="viewer_mode_preview">Preview</string>
     <string name="viewer_mode_table">Table</string>
-    <plurals name="viewer_editor_stats">
-        <item quantity="one">%1$d line • %2$d chars</item>
-        <item quantity="other">%1$d lines • %2$d chars</item>
+    <plurals name="viewer_editor_lines">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
     </plurals>
+    <plurals name="viewer_editor_chars">
+        <item quantity="one">%1$d char</item>
+        <item quantity="other">%1$d chars</item>
+    </plurals>
+    <string name="viewer_editor_stats_format">%1$s • %2$s</string>
     <string name="security_badge_offline">100% Offline Sandbox Protected</string>
     <string name="csv_no_data">No table data</string>
 </resources>

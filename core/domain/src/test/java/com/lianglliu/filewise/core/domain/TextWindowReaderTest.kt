@@ -124,4 +124,46 @@ class TextWindowReaderTest {
         assertEquals("中", window.lines.first())
         assertFalse("Must not contain replacement char U+FFFD: ${window.lines}", window.lines.any { it.contains('\uFFFD') })
     }
+
+    @Test
+    fun readLinesPage_over512KBPageStillReturnsAll512LinesWithoutBlankGaps() = runTest {
+        // 512 行 × ~2 KB = ~1 MB（远超 512 KB 单窗口上限），逐行流式分页不得丢弃后半页
+        val payload = "A".repeat(2000)
+        val content = buildString(512 * 2020) {
+            for (i in 0 until 512) {
+                append("L").append(i).append(':').append(payload).append('\n')
+            }
+        }
+        val pageReader = TextWindowReader(maxWindowBytes = Limits.TEXT_WINDOW_MAX_BYTES)
+        val lines = pageReader.readLinesPage(
+            openStream = opener(content.toByteArray(StandardCharsets.UTF_8)),
+            anchors = listOf(LineAnchor(0, 0)),
+            charset = StandardCharsets.UTF_8,
+            startLine = 0,
+            maxLines = 512
+        )
+        assertEquals(512, lines.size)
+        assertTrue(lines.first().startsWith("L0:"))
+        assertTrue(lines.last().startsWith("L511:"))
+    }
+
+    @Test
+    fun readLinesPage_hugeFirstLineTruncatedAndFollowingLinesPreserved() = runTest {
+        val hugeLine = "Z".repeat(60_000)
+        val data = "$hugeLine\nsecond\n\nfourth"
+        val pageReader = TextWindowReader(maxDisplayChars = 256)
+        val lines = pageReader.readLinesPage(
+            openStream = opener(data.toByteArray(StandardCharsets.UTF_8)),
+            anchors = listOf(LineAnchor(0, 0)),
+            charset = StandardCharsets.UTF_8,
+            startLine = 0,
+            maxLines = 10
+        )
+        assertEquals(4, lines.size)
+        assertTrue(lines[0].endsWith("…"))
+        assertEquals(257, lines[0].length)
+        assertEquals("second", lines[1])
+        assertEquals("", lines[2])
+        assertEquals("fourth", lines[3])
+    }
 }

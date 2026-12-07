@@ -62,6 +62,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            safeLaunch { userPreferencesRepository.setDynamicColor(enabled) }
+        }
+    }
+
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
             safeLaunch {
@@ -73,6 +79,12 @@ class SettingsViewModel(
                 }
                 AppCompatDelegate.setApplicationLocales(locales)
             }
+        }
+    }
+
+    fun setEditorFontSizeSp(sizeSp: Int) {
+        viewModelScope.launch {
+            safeLaunch { userPreferencesRepository.setEditorFontSizeSp(sizeSp) }
         }
     }
 
@@ -94,9 +106,21 @@ class SettingsViewModel(
         }
     }
 
+    fun setHomeGuideDismissed(dismissed: Boolean) {
+        viewModelScope.launch {
+            safeLaunch { userPreferencesRepository.setHomeGuideDismissed(dismissed) }
+        }
+    }
+
     fun setFormattingPreferences(formatting: FormattingPreferences) {
         viewModelScope.launch {
             safeLaunch { userPreferencesRepository.setFormattingPreferences(formatting) }
+        }
+    }
+
+    fun updateFormattingPreferences(transform: (FormattingPreferences) -> FormattingPreferences) {
+        viewModelScope.launch {
+            safeLaunch { userPreferencesRepository.updateFormattingPreferences(transform) }
         }
     }
 

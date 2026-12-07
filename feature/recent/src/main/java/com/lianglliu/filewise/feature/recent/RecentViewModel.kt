@@ -23,7 +23,8 @@ class RecentViewModel(
             initialValue = null
         )
 
-    val recentFiles: StateFlow<List<RecentFileItem>> = recentFilesRepository.recentFiles
+    val recentFiles: StateFlow<List<RecentFileItem>> = recentFilesState
+        .map { it.orEmpty() }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -38,9 +39,14 @@ class RecentViewModel(
             initialValue = true
         )
 
-    fun removeRecent(uriString: String) {
+    fun removeRecent(uriString: String) = viewModelScope.launch {
+        recentFilesRepository.removeRecent(uriString)
+    }
+
+    /** 撤销移除最近文件（配合 Snackbar Undo，按原时间戳恢复排序）。 */
+    fun restoreRecent(item: RecentFileItem) {
         viewModelScope.launch {
-            recentFilesRepository.removeRecent(uriString)
+            recentFilesRepository.restoreRecent(item)
         }
     }
 

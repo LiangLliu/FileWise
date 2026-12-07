@@ -10,6 +10,7 @@ import com.lianglliu.filewise.core.common.FwResult
 import com.lianglliu.filewise.core.data.file.FileRepository
 import com.lianglliu.filewise.core.domain.json.JsonFormatter
 import com.lianglliu.filewise.core.domain.json.JsonLexer
+import com.lianglliu.filewise.core.domain.json.JsonNodeType
 import com.lianglliu.filewise.core.domain.json.JsonRowItem
 import com.lianglliu.filewise.core.domain.json.JsonTreeModel
 import com.lianglliu.filewise.core.domain.security.FileSecurityScanner
@@ -17,6 +18,7 @@ import com.lianglliu.filewise.core.domain.security.SecurityScanResult
 import com.lianglliu.filewise.core.model.FormattingPreferences
 import com.lianglliu.filewise.core.model.Limits
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,11 +29,25 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 
+data class JsonNodeDetails(
+    val nodeId: Int,
+    val type: JsonNodeType,
+    val jsonPath: String,
+    val key: String?,
+    val fullValue: String,
+    val rawCopyValue: String = fullValue,
+    val isValueTruncated: Boolean = false,
+    val childCount: Int
+)
+
 sealed interface JsonViewerUiState {
     data object Loading : JsonViewerUiState
     data class Tree(
         val title: String,
         val rawJson: String,
+        val rawLines: List<String> = emptyList(),
+        val rawByteSize: Long = 0L,
+        val editRevision: Int = 0,
         val rows: List<JsonRowItem>,
         val isTreeMode: Boolean = true,
         val isEditing: Boolean = false,
@@ -39,7 +55,13 @@ sealed interface JsonViewerUiState {
         val isDirty: Boolean = false,
         val canEdit: Boolean = true,
         val canPrettyFormat: Boolean = true,
-        val editError: FwError? = null
+        val editError: FwError? = null,
+        val searchQuery: String = "",
+        val searchCaseSensitive: Boolean = false,
+        val matchNodeIds: List<Int> = emptyList(),
+        val matchRawLines: List<Int> = emptyList(),
+        val currentMatchIndex: Int = -1,
+        val inspectedNode: JsonNodeDetails? = null
     ) : JsonViewerUiState
     data class Error(val error: FwError) : JsonViewerUiState
 }
@@ -75,6 +97,9 @@ class JsonViewerViewModel(
     private var lastSavedRawJson: String = initialRawJson ?: ""
     private val treeMutex = Mutex()
     private val editMutex = Mutex()
+    private var searchJob: Job? = null
+    private var jumpToMatchJob: Job? = null
+    private var editRevisionCounter: Int = 0
 
     init {
         loadJson()
@@ -141,7 +166,8 @@ class JsonViewerViewModel(
         raw: String,
         targetEditing: Boolean,
         keepEditorOnError: Boolean,
-        isTreeMode: Boolean = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: true
+        isTreeMode: Boolean = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: true,
+        bumpEditRevision: Boolean = false
     ) {
         val parseResult = withContext(dispatchers.default) {
             try {
@@ -153,25 +179,41 @@ class JsonViewerViewModel(
         when (parseResult) {
             is FwResult.Success -> {
                 val model = JsonTreeModel(parseResult.data, raw)
-                val rows = withContext(dispatchers.default) { model.buildVisibleRows() }
+                val (rows, displayRawLines, utf8Bytes) = withContext(dispatchers.default) {
+                    Triple(
+                        model.buildVisibleRows(),
+                        buildSafeDisplayLines(raw),
+                        raw.toByteArray(Charsets.UTF_8).size.toLong()
+                    )
+                }
                 treeMutex.withLock { treeModel = model }
-                val rawBytesApprox = raw.length.toLong()
+                val prev = _uiState.value as? JsonViewerUiState.Tree
+                val prevQuery = if (targetEditing) "" else prev?.searchQuery.orEmpty()
+                val prevCaseSensitive = prev?.searchCaseSensitive ?: false
+                if (bumpEditRevision) editRevisionCounter++
                 _uiState.value = JsonViewerUiState.Tree(
                     title = title,
                     rawJson = raw,
+                    rawLines = displayRawLines,
+                    rawByteSize = utf8Bytes,
+                    editRevision = editRevisionCounter,
                     rows = rows,
                     isTreeMode = isTreeMode,
                     isEditing = targetEditing,
                     isSaving = false,
                     isDirty = raw != lastSavedRawJson,
-                    canEdit = rawBytesApprox <= limits.textFullLoadMax,
-                    canPrettyFormat = rawBytesApprox <= limits.jsonPrettyMax,
-                    editError = null
+                    canEdit = utf8Bytes <= limits.textFullLoadMax,
+                    canPrettyFormat = utf8Bytes <= limits.jsonPrettyMax,
+                    editError = null,
+                    searchQuery = prevQuery,
+                    searchCaseSensitive = prevCaseSensitive
                 )
+                if (!targetEditing && prevQuery.isNotBlank()) {
+                    search(prevQuery, prevCaseSensitive)
+                }
             }
             is FwResult.Failure -> {
                 if (keepEditorOnError && _uiState.value is JsonViewerUiState.Tree) {
-                    // 编辑态遇语法错误：保留编辑器与用户未保存修改，在页内展示精确行列错误
                     _uiState.update { state ->
                         if (state is JsonViewerUiState.Tree) {
                             state.copy(
@@ -189,14 +231,182 @@ class JsonViewerViewModel(
         }
     }
 
+    private fun buildSafeDisplayLines(raw: String): List<String> {
+        if (raw.isEmpty()) return listOf("")
+        val maxChars = Limits.RENDER_LINE_CHARS_WRAPPED
+        val result = ArrayList<String>()
+        var start = 0
+        val len = raw.length
+        for (i in 0 until len) {
+            if (raw[i] == '\n') {
+                val end = if (i > start && raw[i - 1] == '\r') i - 1 else i
+                result.add(truncateLineSafely(raw, start, end, maxChars))
+                start = i + 1
+            }
+        }
+        val tailEnd = if (len > start && raw[len - 1] == '\r') len - 1 else len
+        result.add(truncateLineSafely(raw, start, tailEnd, maxChars))
+        return result
+    }
+
+    private fun truncateLineSafely(source: String, start: Int, end: Int, maxChars: Int): String {
+        val count = end - start
+        if (count <= maxChars) return source.substring(start, end)
+        var cut = start + maxChars
+        if (cut > start && Character.isHighSurrogate(source[cut - 1])) cut--
+        return source.substring(start, cut) + "…"
+    }
+
     fun setDisplayMode(isTreeMode: Boolean) {
         _uiState.update { state ->
-            if (state is JsonViewerUiState.Tree) state.copy(isTreeMode = isTreeMode) else state
+            if (state is JsonViewerUiState.Tree) {
+                val nextIndex = if (isTreeMode) {
+                    if (state.matchNodeIds.isNotEmpty()) 0 else -1
+                } else {
+                    if (state.matchRawLines.isNotEmpty()) 0 else -1
+                }
+                state.copy(isTreeMode = isTreeMode, currentMatchIndex = nextIndex)
+            } else state
+        }
+    }
+
+    fun search(query: String, caseSensitive: Boolean = false) {
+        searchJob?.cancel()
+        jumpToMatchJob?.cancel()
+        val current = _uiState.value as? JsonViewerUiState.Tree ?: return
+        if (query.isBlank()) {
+            _uiState.update { state ->
+                if (state is JsonViewerUiState.Tree) {
+                    state.copy(
+                        searchQuery = "",
+                        searchCaseSensitive = caseSensitive,
+                        matchNodeIds = emptyList(),
+                        matchRawLines = emptyList(),
+                        currentMatchIndex = -1
+                    )
+                } else state
+            }
+            return
+        }
+        val rawSnapshot = current.rawJson
+        searchJob = viewModelScope.launch {
+            val (nodeMatches, lineMatches, updatedRows) = treeMutex.withLock {
+                val model = treeModel
+                withContext(dispatchers.default) {
+                    val nodes = model?.searchNodes(query, ignoreCase = !caseSensitive).orEmpty()
+                    val lines = ArrayList<Int>()
+                    rawSnapshot.lineSequence().forEachIndexed { idx, line ->
+                        if (line.contains(query, ignoreCase = !caseSensitive)) {
+                            lines.add(idx)
+                        }
+                    }
+                    val rows = if (model != null && nodes.isNotEmpty()) {
+                        model.expandAncestors(nodes.first())
+                        model.buildVisibleRows()
+                    } else null
+                    Triple(nodes, lines, rows)
+                }
+            }
+            _uiState.update { state ->
+                if (state is JsonViewerUiState.Tree) {
+                    val activeListSize = if (state.isTreeMode) nodeMatches.size else lineMatches.size
+                    state.copy(
+                        rows = updatedRows ?: state.rows,
+                        searchQuery = query,
+                        searchCaseSensitive = caseSensitive,
+                        matchNodeIds = nodeMatches,
+                        matchRawLines = lineMatches,
+                        currentMatchIndex = if (activeListSize > 0) 0 else -1
+                    )
+                } else state
+            }
+        }
+    }
+
+    fun jumpToMatch(index: Int) {
+        jumpToMatchJob?.cancel()
+        val current = _uiState.value as? JsonViewerUiState.Tree ?: return
+        val total = if (current.isTreeMode) current.matchNodeIds.size else current.matchRawLines.size
+        if (total == 0) return
+        val wrapped = ((index % total) + total) % total
+        if (current.isTreeMode) {
+            val targetNodeId = current.matchNodeIds[wrapped]
+            jumpToMatchJob = viewModelScope.launch {
+                val rows = treeMutex.withLock {
+                    val model = treeModel ?: return@launch
+                    withContext(dispatchers.default) {
+                        model.expandAncestors(targetNodeId)
+                        model.buildVisibleRows()
+                    }
+                }
+                _uiState.update { state ->
+                    if (state is JsonViewerUiState.Tree && wrapped in state.matchNodeIds.indices) {
+                        state.copy(rows = rows, currentMatchIndex = wrapped)
+                    } else state
+                }
+            }
+        } else {
+            _uiState.update { state ->
+                if (state is JsonViewerUiState.Tree) state.copy(currentMatchIndex = wrapped) else state
+            }
+        }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        jumpToMatchJob?.cancel()
+        _uiState.update { state ->
+            if (state is JsonViewerUiState.Tree) {
+                state.copy(
+                    searchQuery = "",
+                    matchNodeIds = emptyList(),
+                    matchRawLines = emptyList(),
+                    currentMatchIndex = -1
+                )
+            } else state
+        }
+    }
+
+    fun inspectNode(nodeId: Int) {
+        viewModelScope.launch {
+            val details = treeMutex.withLock {
+                val model = treeModel ?: return@launch
+                if (nodeId < 0 || nodeId >= model.store.size) return@launch
+                withContext(dispatchers.default) {
+                    val previewValue = model.getFullValue(nodeId)
+                    val truncated = model.isValueTruncated(nodeId)
+                    val rawCopy = if (!truncated) {
+                        previewValue
+                    } else {
+                        model.getRawValue(nodeId, maxChars = MAX_COPY_VALUE_PROBE_CHARS)
+                    }
+                    JsonNodeDetails(
+                        nodeId = nodeId,
+                        type = JsonNodeType.fromCode(model.store.types[nodeId]),
+                        jsonPath = model.computeJsonPath(nodeId),
+                        key = model.getFullKey(nodeId),
+                        fullValue = previewValue,
+                        rawCopyValue = rawCopy,
+                        isValueTruncated = truncated,
+                        childCount = model.store.childCounts[nodeId]
+                    )
+                }
+            }
+            _uiState.update { state ->
+                if (state is JsonViewerUiState.Tree) state.copy(inspectedNode = details) else state
+            }
+        }
+    }
+
+    fun dismissInspector() {
+        _uiState.update { state ->
+            if (state is JsonViewerUiState.Tree) state.copy(inspectedNode = null) else state
         }
     }
 
     fun toggleEditMode(editing: Boolean) {
         val current = _uiState.value as? JsonViewerUiState.Tree ?: return
+        if (current.isSaving) return
         if (editing && !current.canEdit) return
         if (!editing) {
             viewModelScope.launch {
@@ -211,8 +421,16 @@ class JsonViewerViewModel(
                 }
             }
         } else {
+            editRevisionCounter++
             _uiState.update { state ->
-                if (state is JsonViewerUiState.Tree) state.copy(isEditing = true, editError = null) else state
+                if (state is JsonViewerUiState.Tree) {
+                    state.copy(
+                        isEditing = true,
+                        editRevision = editRevisionCounter,
+                        editError = null,
+                        inspectedNode = null
+                    )
+                } else state
             }
         }
     }
@@ -220,15 +438,17 @@ class JsonViewerViewModel(
     /** 放弃当前未保存修改，还原回上次有效文本并退出编辑态。 */
     fun discardEdit() {
         val current = _uiState.value as? JsonViewerUiState.Tree ?: return
-        currentRawJson = lastSavedRawJson
+        if (current.isSaving) return
         viewModelScope.launch {
             editMutex.withLock {
+                currentRawJson = lastSavedRawJson
                 parseAndSetState(
                     title = currentTitle,
                     raw = lastSavedRawJson,
                     targetEditing = false,
                     keepEditorOnError = false,
-                    isTreeMode = current.isTreeMode
+                    isTreeMode = current.isTreeMode,
+                    bumpEditRevision = true
                 )
             }
         }
@@ -258,9 +478,10 @@ class JsonViewerViewModel(
             editMutex.withLock {
                 val snapshot = currentRawJson
                 val wasEditing = (_uiState.value as? JsonViewerUiState.Tree)?.isEditing ?: current.isEditing
-                // 编辑态先校验语法再格式化，避免语法错误直接摧毁编辑器
                 if (wasEditing) {
-                    val check = withContext(dispatchers.default) { JsonLexer().parse(snapshot) }
+                    val check = withContext(dispatchers.default) {
+                        JsonLexer(maxTokenChars = limits.jsonMaxTokenBytes.toInt()).parse(snapshot)
+                    }
                     if (check is FwResult.Failure) {
                         _uiState.update { st ->
                             if (st is JsonViewerUiState.Tree) st.copy(editError = check.error) else st
@@ -279,13 +500,15 @@ class JsonViewerViewModel(
                         endOfLine = formatting.endOfLine
                     )
                 }
+                if (currentRawJson != snapshot) return@withLock
                 currentRawJson = formatted
                 parseAndSetState(
                     title = currentTitle,
                     raw = formatted,
                     targetEditing = wasEditing,
                     keepEditorOnError = wasEditing,
-                    isTreeMode = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: current.isTreeMode
+                    isTreeMode = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: current.isTreeMode,
+                    bumpEditRevision = true
                 )
             }
         }
@@ -303,7 +526,9 @@ class JsonViewerViewModel(
                 val snapshot = currentRawJson
                 val wasEditing = (_uiState.value as? JsonViewerUiState.Tree)?.isEditing ?: current.isEditing
                 if (wasEditing) {
-                    val check = withContext(dispatchers.default) { JsonLexer().parse(snapshot) }
+                    val check = withContext(dispatchers.default) {
+                        JsonLexer(maxTokenChars = limits.jsonMaxTokenBytes.toInt()).parse(snapshot)
+                    }
                     if (check is FwResult.Failure) {
                         _uiState.update { st ->
                             if (st is JsonViewerUiState.Tree) st.copy(editError = check.error) else st
@@ -312,14 +537,37 @@ class JsonViewerViewModel(
                     }
                 }
                 val minified = withContext(dispatchers.default) { JsonFormatter.minify(snapshot) }
+                if (currentRawJson != snapshot) return@withLock
                 currentRawJson = minified
                 parseAndSetState(
                     title = currentTitle,
                     raw = minified,
                     targetEditing = wasEditing,
                     keepEditorOnError = wasEditing,
-                    isTreeMode = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: current.isTreeMode
+                    isTreeMode = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: current.isTreeMode,
+                    bumpEditRevision = true
                 )
+            }
+        }
+    }
+
+    /** 另存为前校验当前 JSON 合法性，防止非法语法写入磁盘并锁死编辑态。 */
+    fun validateForSaveAs(onValid: () -> Unit, onInvalid: (FwError) -> Unit = {}) {
+        val current = _uiState.value as? JsonViewerUiState.Tree ?: return
+        if (current.isSaving) return
+        viewModelScope.launch {
+            val snapshot = currentRawJson
+            val validation = withContext(dispatchers.default) {
+                JsonLexer(maxTokenChars = limits.jsonMaxTokenBytes.toInt()).parse(snapshot)
+            }
+            when (validation) {
+                is FwResult.Success -> onValid()
+                is FwResult.Failure -> {
+                    _uiState.update { st ->
+                        if (st is JsonViewerUiState.Tree) st.copy(editError = validation.error) else st
+                    }
+                    onInvalid(validation.error)
+                }
             }
         }
     }
@@ -330,36 +578,63 @@ class JsonViewerViewModel(
         onFailure: (FwError) -> Unit = {},
         onNeedSaveAs: () -> Unit = {}
     ) {
-        val targetUri = activeUri ?: run {
-            onNeedSaveAs()
-            return
-        }
         val current = _uiState.value as? JsonViewerUiState.Tree ?: return
         if (current.isSaving) return
         viewModelScope.launch {
-            _uiState.update { state ->
-                if (state is JsonViewerUiState.Tree) state.copy(isSaving = true) else state
-            }
-            val textToSave = prepareTextForSave(currentRawJson, formatting)
-            when (val result = fileRepository.saveText(targetUri, textToSave)) {
-                is FwResult.Success -> {
-                    currentRawJson = textToSave
-                    lastSavedRawJson = textToSave
-                    _uiState.update { state ->
-                        if (state is JsonViewerUiState.Tree) {
-                            state.copy(rawJson = textToSave, isSaving = false, isDirty = false)
-                        } else state
-                    }
-                    onSuccess()
+            editMutex.withLock {
+                val snapshot = currentRawJson
+                val validation = withContext(dispatchers.default) {
+                    JsonLexer(maxTokenChars = limits.jsonMaxTokenBytes.toInt()).parse(snapshot)
                 }
-                is FwResult.Failure -> {
-                    _uiState.update { state ->
-                        if (state is JsonViewerUiState.Tree) state.copy(isSaving = false) else state
+                if (validation is FwResult.Failure) {
+                    _uiState.update { st ->
+                        if (st is JsonViewerUiState.Tree) st.copy(editError = validation.error) else st
                     }
-                    if (result.error is FwError.PermissionDenied || result.error is FwError.UriExpired) {
-                        onNeedSaveAs()
-                    } else {
-                        onFailure(result.error)
+                    onFailure(validation.error)
+                    return@withLock
+                }
+                val targetUri = activeUri
+                if (targetUri == null) {
+                    onNeedSaveAs()
+                    return@withLock
+                }
+                _uiState.update { state ->
+                    if (state is JsonViewerUiState.Tree) state.copy(isSaving = true, editError = null) else state
+                }
+                val textToSave = prepareTextForSave(snapshot, formatting)
+                when (val result = fileRepository.saveText(targetUri, textToSave)) {
+                    is FwResult.Success -> {
+                        val wasEditing = (_uiState.value as? JsonViewerUiState.Tree)?.isEditing ?: false
+                        val treeMode = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: true
+                        currentRawJson = textToSave
+                        lastSavedRawJson = textToSave
+                        if (textToSave != snapshot || !wasEditing) {
+                            parseAndSetState(
+                                title = currentTitle,
+                                raw = textToSave,
+                                targetEditing = wasEditing,
+                                keepEditorOnError = wasEditing,
+                                isTreeMode = treeMode,
+                                bumpEditRevision = textToSave != snapshot
+                            )
+                        } else {
+                            _uiState.update { state ->
+                                if (state is JsonViewerUiState.Tree) {
+                                    state.copy(rawJson = textToSave, isSaving = false, isDirty = false, editError = null)
+                                } else state
+                            }
+                        }
+                        onSuccess()
+                    }
+                    is FwResult.Failure -> {
+                        _uiState.update { state ->
+                            if (state is JsonViewerUiState.Tree) state.copy(isSaving = false) else state
+                        }
+                        if (result.error is FwError.PermissionDenied || result.error is FwError.UriExpired) {
+                            onNeedSaveAs()
+                        } else {
+                            onFailure(result.error)
+                        }
                     }
                 }
             }
@@ -376,40 +651,67 @@ class JsonViewerViewModel(
         val current = _uiState.value as? JsonViewerUiState.Tree ?: return
         if (current.isSaving) return
         viewModelScope.launch {
-            _uiState.update { state ->
-                if (state is JsonViewerUiState.Tree) state.copy(isSaving = true) else state
-            }
-            val textToSave = prepareTextForSave(currentRawJson, formatting)
-            when (val result = fileRepository.saveText(newUri, textToSave)) {
-                is FwResult.Success -> {
-                    activeUri = newUri
-                    currentRawJson = textToSave
-                    lastSavedRawJson = textToSave
-                    val finalTitle = newTitle ?: try {
-                        fileRepository.getDescriptor(newUri).displayName
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        newUri.lastPathSegment ?: currentTitle
-                    }
-                    currentTitle = finalTitle
-                    _uiState.update { state ->
-                        if (state is JsonViewerUiState.Tree) {
-                            state.copy(
-                                title = finalTitle,
-                                rawJson = textToSave,
-                                isSaving = false,
-                                isDirty = false
-                            )
-                        } else state
-                    }
-                    onSuccess()
+            editMutex.withLock {
+                val snapshot = currentRawJson
+                val validation = withContext(dispatchers.default) {
+                    JsonLexer(maxTokenChars = limits.jsonMaxTokenBytes.toInt()).parse(snapshot)
                 }
-                is FwResult.Failure -> {
-                    _uiState.update { state ->
-                        if (state is JsonViewerUiState.Tree) state.copy(isSaving = false) else state
+                if (validation is FwResult.Failure) {
+                    _uiState.update { st ->
+                        if (st is JsonViewerUiState.Tree) st.copy(editError = validation.error) else st
                     }
-                    onFailure(result.error)
+                    onFailure(validation.error)
+                    return@withLock
+                }
+                _uiState.update { state ->
+                    if (state is JsonViewerUiState.Tree) state.copy(isSaving = true, editError = null) else state
+                }
+                val textToSave = prepareTextForSave(snapshot, formatting)
+                when (val result = fileRepository.saveText(newUri, textToSave)) {
+                    is FwResult.Success -> {
+                        val wasEditing = (_uiState.value as? JsonViewerUiState.Tree)?.isEditing ?: false
+                        val treeMode = (_uiState.value as? JsonViewerUiState.Tree)?.isTreeMode ?: true
+                        activeUri = newUri
+                        currentRawJson = textToSave
+                        lastSavedRawJson = textToSave
+                        val finalTitle = newTitle ?: try {
+                            fileRepository.getDescriptor(newUri).displayName
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            newUri.lastPathSegment ?: currentTitle
+                        }
+                        currentTitle = finalTitle
+                        if (textToSave != snapshot || !wasEditing) {
+                            parseAndSetState(
+                                title = finalTitle,
+                                raw = textToSave,
+                                targetEditing = wasEditing,
+                                keepEditorOnError = wasEditing,
+                                isTreeMode = treeMode,
+                                bumpEditRevision = textToSave != snapshot
+                            )
+                        } else {
+                            _uiState.update { state ->
+                                if (state is JsonViewerUiState.Tree) {
+                                    state.copy(
+                                        title = finalTitle,
+                                        rawJson = textToSave,
+                                        isSaving = false,
+                                        isDirty = false,
+                                        editError = null
+                                    )
+                                } else state
+                            }
+                        }
+                        onSuccess()
+                    }
+                    is FwResult.Failure -> {
+                        _uiState.update { state ->
+                            if (state is JsonViewerUiState.Tree) state.copy(isSaving = false) else state
+                        }
+                        onFailure(result.error)
+                    }
                 }
             }
         }
@@ -419,7 +721,7 @@ class JsonViewerViewModel(
         if (formatting == null || !formatting.formatOnSave) return raw
         if (raw.length.toLong() > limits.jsonPrettyMax) return raw
         return withContext(dispatchers.default) {
-            if (JsonLexer().parse(raw).isSuccess) {
+            if (JsonLexer(maxTokenChars = limits.jsonMaxTokenBytes.toInt()).parse(raw).isSuccess) {
                 JsonFormatter.format(
                     json = raw,
                     indentSpaces = formatting.tabSize.coerceIn(1, 8),
@@ -481,6 +783,8 @@ class JsonViewerViewModel(
     }
 
     companion object {
+        private const val MAX_COPY_VALUE_PROBE_CHARS = (256 * 1024) / 2 + 1
+
         fun provideFactory(
             uri: Uri?,
             initialRawJson: String?,

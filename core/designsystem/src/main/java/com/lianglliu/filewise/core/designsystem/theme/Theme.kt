@@ -12,20 +12,79 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PrismIndigo80,
-    secondary = PrismSlate80,
-    tertiary = PrismCyan80
+    primary = PrismDarkPrimary,
+    onPrimary = PrismDarkOnPrimary,
+    primaryContainer = PrismDarkPrimaryContainer,
+    onPrimaryContainer = PrismDarkOnPrimaryContainer,
+    secondary = PrismDarkSecondary,
+    onSecondary = PrismDarkOnSecondary,
+    secondaryContainer = PrismDarkSecondaryContainer,
+    onSecondaryContainer = PrismDarkOnSecondaryContainer,
+    tertiary = PrismDarkTertiary,
+    onTertiary = PrismDarkOnTertiary,
+    tertiaryContainer = PrismDarkTertiaryContainer,
+    onTertiaryContainer = PrismDarkOnTertiaryContainer,
+    background = PrismDarkSurface,
+    onBackground = PrismDarkOnSurface,
+    surface = PrismDarkSurface,
+    onSurface = PrismDarkOnSurface,
+    surfaceVariant = PrismDarkSurfaceVariant,
+    onSurfaceVariant = PrismDarkOnSurfaceVariant,
+    surfaceContainerLowest = PrismDarkSurfaceContainerLowest,
+    surfaceContainerLow = PrismDarkSurfaceContainerLow,
+    surfaceContainer = PrismDarkSurfaceContainer,
+    surfaceContainerHigh = PrismDarkSurfaceContainerHigh,
+    surfaceContainerHighest = PrismDarkSurfaceContainerHighest,
+    outline = PrismDarkOutline,
+    outlineVariant = PrismDarkOutlineVariant,
+    error = PrismDarkError,
+    onError = PrismDarkOnError,
+    errorContainer = PrismDarkErrorContainer,
+    onErrorContainer = PrismDarkOnErrorContainer,
+    inverseSurface = PrismDarkInverseSurface,
+    inverseOnSurface = PrismDarkInverseOnSurface,
+    inversePrimary = PrismDarkInversePrimary
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = PrismIndigo40,
-    secondary = PrismSlate40,
-    tertiary = PrismCyan40
+    primary = PrismLightPrimary,
+    onPrimary = PrismLightOnPrimary,
+    primaryContainer = PrismLightPrimaryContainer,
+    onPrimaryContainer = PrismLightOnPrimaryContainer,
+    secondary = PrismLightSecondary,
+    onSecondary = PrismLightOnSecondary,
+    secondaryContainer = PrismLightSecondaryContainer,
+    onSecondaryContainer = PrismLightOnSecondaryContainer,
+    tertiary = PrismLightTertiary,
+    onTertiary = PrismLightOnTertiary,
+    tertiaryContainer = PrismLightTertiaryContainer,
+    onTertiaryContainer = PrismLightOnTertiaryContainer,
+    background = PrismLightSurface,
+    onBackground = PrismLightOnSurface,
+    surface = PrismLightSurface,
+    onSurface = PrismLightOnSurface,
+    surfaceVariant = PrismLightSurfaceVariant,
+    onSurfaceVariant = PrismLightOnSurfaceVariant,
+    surfaceContainerLowest = PrismLightSurfaceContainerLowest,
+    surfaceContainerLow = PrismLightSurfaceContainerLow,
+    surfaceContainer = PrismLightSurfaceContainer,
+    surfaceContainerHigh = PrismLightSurfaceContainerHigh,
+    surfaceContainerHighest = PrismLightSurfaceContainerHighest,
+    outline = PrismLightOutline,
+    outlineVariant = PrismLightOutlineVariant,
+    error = PrismLightError,
+    onError = PrismLightOnError,
+    errorContainer = PrismLightErrorContainer,
+    onErrorContainer = PrismLightOnErrorContainer,
+    inverseSurface = PrismLightInverseSurface,
+    inverseOnSurface = PrismLightInverseOnSurface,
+    inversePrimary = PrismLightInversePrimary
 )
 
 /**
- * Android 12+（S, API 31）默认启用 Material You 动态取色；
- * 低版本回落品牌静态色板。传 dynamicColor = false 可强制静态色。
+ * FileWise Prism Workbench 主题：
+ * Android 12+（API 31）支持 Material You 动态取色（可在设置中切换）；
+ * 关闭动态取色或低版本使用完整的 Prism Workbench 静态色板。
  */
 @Composable
 fun FileWiseTheme(
@@ -42,7 +101,8 @@ fun FileWiseTheme(
         else -> LightColorScheme
     }
     CompositionLocalProvider(
-        LocalFwSyntaxColors provides if (darkTheme) DarkSyntaxColors else LightSyntaxColors
+        LocalFwSyntaxColors provides if (darkTheme) DarkSyntaxColors else LightSyntaxColors,
+        LocalFwFileTypeColors provides if (darkTheme) DarkFileTypeColors else LightFileTypeColors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

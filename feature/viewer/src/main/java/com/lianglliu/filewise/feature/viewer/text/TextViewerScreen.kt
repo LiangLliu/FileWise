@@ -1,6 +1,5 @@
 package com.lianglliu.filewise.feature.viewer.text
 
-import com.lianglliu.filewise.core.designsystem.icons.FwIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -11,30 +10,36 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -45,72 +50,95 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lianglliu.filewise.core.designsystem.R
 import com.lianglliu.filewise.core.designsystem.bidiIsolate
+import com.lianglliu.filewise.core.designsystem.components.FwBasicTextField
+import com.lianglliu.filewise.core.designsystem.components.FwCardDivider
+import com.lianglliu.filewise.core.designsystem.components.FwDisplayOptionsSheet
+import com.lianglliu.filewise.core.designsystem.components.FwGroupedCard
+import com.lianglliu.filewise.core.designsystem.components.FwStatusPill
+import com.lianglliu.filewise.core.designsystem.components.FwStatusStrip
 import com.lianglliu.filewise.core.designsystem.formatBytes
+import com.lianglliu.filewise.core.designsystem.icons.FwIcons
+import com.lianglliu.filewise.core.designsystem.theme.FwSyntaxColors
+import com.lianglliu.filewise.core.designsystem.theme.LocalFwSyntaxColors
+import com.lianglliu.filewise.core.designsystem.theme.editorCodeTextStyle
+import com.lianglliu.filewise.core.designsystem.theme.editorGutterTextStyle
+import com.lianglliu.filewise.core.domain.highlight.LineSyntaxTokenizer
+import com.lianglliu.filewise.core.domain.highlight.SyntaxLanguage
 import com.lianglliu.filewise.core.model.Limits
+import com.lianglliu.filewise.feature.viewer.common.GoToLineDialog
+import com.lianglliu.filewise.feature.viewer.common.ViewerSearchTopBar
+import com.lianglliu.filewise.feature.viewer.common.buildHighlightedLine
+import com.lianglliu.filewise.feature.viewer.common.rememberSyntaxOutputTransformation
 import com.lianglliu.filewise.feature.viewer.json.countLinesFast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private const val LINE_HEIGHT_DP = 20
-
 data class TextViewerActions(
-    val loadPage: suspend (Int) -> List<String>,
     val ensurePages: (Int) -> Unit = {},
-    val onSearch: (String) -> Unit = {},
+    val onSearch: (query: String, ignoreCase: Boolean) -> Unit = { _, _ -> },
     val onClearSearch: () -> Unit = {},
     val onCharsetChange: (String?) -> Unit = {},
     val onStartEdit: () -> Unit = {},
     val onCancelEdit: () -> Unit = {},
     val onEditTextChange: (String) -> Unit = {},
     val onSaveEdit: () -> Unit = {},
+    val onSaveAs: () -> Unit = {},
     val onFormatEdit: () -> Unit = {},
     val onMinifyEdit: () -> Unit = {},
     val onFormatReady: () -> Unit = {},
     val onMinifyReady: () -> Unit = {},
     val onToggleSpecialMode: (Boolean) -> Unit = {},
     val onCopyAll: () -> Unit = {},
+    val onCopySnippet: (String) -> Unit = {},
     val onShare: () -> Unit = {},
+    val onSetEditorFontSizeSp: (Int) -> Unit = {},
+    val onSetWrapLines: (Boolean) -> Unit = {},
+    val onSetShowLineNumbers: (Boolean) -> Unit = {},
     val onBack: () -> Unit = {}
 )
 
@@ -120,14 +148,19 @@ fun TextViewerScreen(
     uiState: TextViewerUiState,
     actions: TextViewerActions,
     modifier: Modifier = Modifier,
+    loadedPages: Map<Int, List<String>> = emptyMap(),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    editorFontSizeSp: Int = 13,
     wrapLines: Boolean = true,
     showLineNumbers: Boolean = true
 ) {
-    // 将滚动位置与搜索状态提升至 when 之上，进出编辑态不再丢失浏览位置与搜索框状态
     val listState = rememberLazyListState()
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var showEncodingDialog by rememberSaveable { mutableStateOf(false) }
+    var caseSensitive by rememberSaveable { mutableStateOf(false) }
+    var showEncodingSheet by rememberSaveable { mutableStateOf(false) }
+    var showDisplaySheet by rememberSaveable { mutableStateOf(false) }
+    var showGoToLineDialog by rememberSaveable { mutableStateOf(false) }
 
     when (uiState) {
         is TextViewerUiState.Loading -> CenterBox { CircularProgressIndicator() }
@@ -137,11 +170,13 @@ fun TextViewerScreen(
                 ((uiState.indexedBytes * 100) / uiState.totalBytes).toInt().coerceIn(0, 100)
             } else null
             Scaffold(
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 topBar = {
                     TopAppBar(
                         title = {
                             Text(
                                 uiState.title.bidiIsolate(),
+                                style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -187,27 +222,34 @@ fun TextViewerScreen(
 
         is TextViewerUiState.Ready -> {
             var menuOpen by remember { mutableStateOf(false) }
+            var csvRowCount by remember { mutableIntStateOf(0) }
+            var csvColCount by remember { mutableIntStateOf(0) }
             val scope = rememberCoroutineScope()
-            val density = LocalDensity.current
-            val pageCount = if (uiState.totalLines == 0) 1 else {
-                (uiState.totalLines + TextViewerViewModel.PAGE_LINES - 1) / TextViewerViewModel.PAGE_LINES
-            }
+
             val matchLines = (uiState.search as? SearchState.Results)?.matchLines.orEmpty()
             val matchSet = remember(matchLines) { matchLines.toSet() }
             var currentMatch by remember(matchLines) { mutableIntStateOf(if (matchLines.isNotEmpty()) 0 else -1) }
+            val activeMatchLine = if (currentMatch in matchLines.indices) matchLines[currentMatch] else -1
 
-            // 搜索输入防抖（Limits.SEARCH_DEBOUNCE_MS = 300ms），避免每敲一字重扫全盘
-            LaunchedEffect(query, searchActive) {
+            LaunchedEffect(query, caseSensitive, searchActive) {
                 if (!searchActive) return@LaunchedEffect
                 if (query.isBlank()) {
                     actions.onClearSearch()
                 } else {
                     delay(Limits.SEARCH_DEBOUNCE_MS)
-                    actions.onSearch(query)
+                    actions.onSearch(query, !caseSensitive)
                 }
             }
 
-            // 搜索栏展开时按返回键先收起搜索栏，而非直接退出整个查看器
+            // 首次搜索出结果时自动滚动到第一条命中行
+            LaunchedEffect(matchLines) {
+                if (matchLines.isNotEmpty()) {
+                    val firstLine = matchLines.first()
+                    actions.ensurePages(firstLine / TextViewerViewModel.PAGE_LINES)
+                    listState.scrollToItem(firstLine)
+                }
+            }
+
             BackHandler(enabled = searchActive) {
                 query = ""
                 currentMatch = -1
@@ -215,35 +257,98 @@ fun TextViewerScreen(
                 searchActive = false
             }
 
-            fun jumpTo(index: Int) {
-                if (matchLines.isEmpty()) return
-                currentMatch = when {
-                    index < 0 -> matchLines.size - 1
-                    index >= matchLines.size -> 0
-                    else -> index
+            fun jumpToLine(lineZeroBased: Int) {
+                if (uiState.totalLines <= 0) return
+                val clamped = lineZeroBased.coerceIn(0, uiState.totalLines - 1)
+                if (uiState.isSpecialModeActive) {
+                    actions.onToggleSpecialMode(false)
                 }
-                val targetLine = matchLines[currentMatch]
-                val targetPage = targetLine / TextViewerViewModel.PAGE_LINES
-                val lineOffsetInPage = targetLine % TextViewerViewModel.PAGE_LINES
-                val approxPixelOffset = with(density) { (lineOffsetInPage * (LINE_HEIGHT_DP + 4).dp.toPx()).toInt() }
+                actions.ensurePages(clamped / TextViewerViewModel.PAGE_LINES)
                 scope.launch {
-                    listState.scrollToItem(index = targetPage, scrollOffset = approxPixelOffset)
+                    listState.scrollToItem(clamped)
                 }
             }
 
-            val currentPage by remember { derivedStateOf { listState.firstVisibleItemIndex } }
-            LaunchedEffect(currentPage) { actions.ensurePages(currentPage) }
+            fun jumpToMatch(index: Int) {
+                if (matchLines.isEmpty()) return
+                currentMatch = ((index % matchLines.size) + matchLines.size) % matchLines.size
+                jumpToLine(matchLines[currentMatch])
+            }
+
+            val currentVisibleLine by remember {
+                derivedStateOf { (listState.firstVisibleItemIndex + 1).coerceAtLeast(1) }
+            }
+            val currentPage by remember {
+                derivedStateOf { listState.firstVisibleItemIndex / TextViewerViewModel.PAGE_LINES }
+            }
+            LaunchedEffect(currentPage, uiState.revision) {
+                actions.ensurePages(currentPage)
+            }
+
+            val extBadge = remember(uiState.title) {
+                uiState.title.substringAfterLast('.', "")
+                    .takeIf { it.isNotBlank() && it.length <= 8 && uiState.title.contains('.') }
+                    ?.uppercase(Locale.ROOT)
+                    ?: "TEXT"
+            }
+            val subtitleText = remember(extBadge, uiState.totalBytes) {
+                if (uiState.totalBytes > 0L) "$extBadge · ${formatBytes(uiState.totalBytes)}" else extBadge
+            }
+            val syntaxLanguage = uiState.syntaxLanguage
+            val committedSearchQuery = (uiState.search as? SearchState.Results)?.query.orEmpty()
+
+            val searchStatusLabel = when (val s = uiState.search) {
+                is SearchState.Searching -> stringResource(R.string.search_scanning)
+                is SearchState.Results -> when {
+                    s.matchLines.isEmpty() -> stringResource(R.string.search_no_matches)
+                    else -> {
+                        val pos = if (currentMatch >= 0) (currentMatch + 1).coerceAtMost(s.matchLines.size) else 0
+                        "$pos/${s.matchLines.size}"
+                    }
+                }
+                SearchState.Idle -> ""
+            }
 
             Scaffold(
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 topBar = {
-                    Column {
+                    if (searchActive) {
+                        ViewerSearchTopBar(
+                            query = query,
+                            statusLabel = searchStatusLabel,
+                            hasMatches = matchLines.isNotEmpty(),
+                            caseSensitive = caseSensitive,
+                            onQueryChange = {
+                                query = it
+                                currentMatch = -1
+                            },
+                            onToggleCaseSensitive = { caseSensitive = !caseSensitive },
+                            onPrev = { jumpToMatch(currentMatch - 1) },
+                            onNext = { jumpToMatch(currentMatch + 1) },
+                            onClose = {
+                                query = ""
+                                currentMatch = -1
+                                actions.onClearSearch()
+                                searchActive = false
+                            }
+                        )
+                    } else {
                         TopAppBar(
                             title = {
-                                Text(
-                                    text = uiState.title.bidiIsolate(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column {
+                                    Text(
+                                        text = uiState.title.bidiIsolate(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = subtitleText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
                             },
                             navigationIcon = {
                                 IconButton(onClick = actions.onBack) {
@@ -254,182 +359,201 @@ fun TextViewerScreen(
                                 }
                             },
                             actions = {
-                                IconButton(onClick = {
-                                    if (searchActive) {
-                                        query = ""
-                                        currentMatch = -1
-                                        actions.onClearSearch()
+                                IconButton(onClick = { searchActive = true }) {
+                                    Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search))
+                                }
+                                Box {
+                                    IconButton(onClick = { menuOpen = true }) {
+                                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more))
                                     }
-                                    searchActive = !searchActive
-                                }) {
-                                    Icon(
-                                        if (searchActive) Icons.Default.Close else Icons.Default.Search,
-                                        contentDescription = stringResource(
-                                            if (searchActive) R.string.action_close_search else R.string.action_search
-                                        )
-                                    )
-                                }
-                                if (uiState.canEdit) {
-                                    IconButton(onClick = actions.onStartEdit) {
-                                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit))
-                                    }
-                                }
-                                IconButton(onClick = actions.onCopyAll) {
-                                    Icon(FwIcons.ContentCopy, contentDescription = stringResource(R.string.action_copy))
-                                }
-                                IconButton(onClick = actions.onShare) {
-                                    Icon(Icons.Default.Share, contentDescription = stringResource(R.string.action_share))
-                                }
-                                if (uiState.canEdit || uiState.supportsEncodingSwitch) {
-                                    Box {
-                                        IconButton(onClick = { menuOpen = true }) {
-                                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more))
+                                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                        if (uiState.canEdit) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_edit)) },
+                                                leadingIcon = { Icon(Icons.Default.Edit, null, Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    actions.onStartEdit()
+                                                }
+                                            )
                                         }
-                                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                            if (uiState.canEdit) {
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.action_minify)) },
-                                                    onClick = {
-                                                        menuOpen = false
-                                                        actions.onMinifyReady()
-                                                    }
-                                                )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.action_copy)) },
+                                            leadingIcon = { Icon(FwIcons.ContentCopy, null, Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                actions.onCopyAll()
                                             }
-                                            if (uiState.supportsEncodingSwitch) {
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.action_change_encoding)) },
-                                                    onClick = {
-                                                        menuOpen = false
-                                                        showEncodingDialog = true
-                                                    }
-                                                )
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.action_share)) },
+                                            leadingIcon = { Icon(Icons.Default.Share, null, Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                actions.onShare()
                                             }
+                                        )
+                                        if (uiState.canEdit) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_save_as)) },
+                                                leadingIcon = { Icon(FwIcons.SaveAs, null, Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    actions.onSaveAs()
+                                                }
+                                            )
+                                        }
+                                        if (uiState.totalLines > 1) {
+                                            HorizontalDivider()
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_go_to_line)) },
+                                                leadingIcon = { Icon(FwIcons.SubdirectoryArrowRight, null, Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    showGoToLineDialog = true
+                                                }
+                                            )
+                                        }
+                                        if (uiState.canEdit && uiState.isFormattable && !uiState.isSpecialModeActive) {
+                                            HorizontalDivider()
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_format)) },
+                                                leadingIcon = { Icon(FwIcons.AutoFixHigh, null, Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    actions.onFormatReady()
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_minify)) },
+                                                leadingIcon = { Icon(FwIcons.Compress, null, Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    actions.onMinifyReady()
+                                                }
+                                            )
                                         }
                                     }
                                 }
                             }
                         )
-
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                if (uiState.specialViewMode != SpecialViewMode.NONE) {
-                                    SingleChoiceSegmentedButtonRow {
-                                        SegmentedButton(
-                                            selected = uiState.isSpecialModeActive,
-                                            enabled = !uiState.previewTooLarge,
-                                            onClick = { actions.onToggleSpecialMode(true) },
-                                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                            icon = {},
-                                            label = {
-                                                val icon = if (uiState.specialViewMode == SpecialViewMode.MARKDOWN) {
-                                                    FwIcons.Visibility
-                                                } else {
-                                                    FwIcons.TableChart
-                                                }
-                                                val desc = if (uiState.specialViewMode == SpecialViewMode.MARKDOWN) {
-                                                    stringResource(R.string.viewer_mode_preview)
-                                                } else {
-                                                    stringResource(R.string.viewer_mode_table)
-                                                }
-                                                Icon(icon, contentDescription = desc, modifier = Modifier.size(18.dp))
-                                            }
-                                        )
-                                        SegmentedButton(
-                                            selected = !uiState.isSpecialModeActive,
-                                            onClick = { actions.onToggleSpecialMode(false) },
-                                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                            icon = {},
-                                            label = {
-                                                Icon(
-                                                    FwIcons.Code,
-                                                    contentDescription = stringResource(R.string.viewer_mode_text),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        )
-                                    }
-                                } else {
-                                    val ext = uiState.title.substringAfterLast('.', "").uppercase(Locale.ROOT)
-                                    if (ext.isNotEmpty() && ext != uiState.title.uppercase(Locale.ROOT)) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            shape = RoundedCornerShape(6.dp)
+                    }
+                },
+                bottomBar = {
+                    FwStatusStrip {
+                        if (uiState.specialViewMode != SpecialViewMode.NONE) {
+                            SingleChoiceSegmentedButtonRow {
+                                SegmentedButton(
+                                    selected = uiState.isSpecialModeActive,
+                                    enabled = !uiState.previewTooLarge,
+                                    onClick = { actions.onToggleSpecialMode(true) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                    icon = {},
+                                    label = {
+                                        val isMd = uiState.specialViewMode == SpecialViewMode.MARKDOWN
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
+                                            Icon(
+                                                if (isMd) FwIcons.Visibility else FwIcons.TableChart,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                             Text(
-                                                text = ext,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                text = stringResource(if (isMd) R.string.viewer_mode_preview else R.string.viewer_mode_table),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1
                                             )
                                         }
-                                    } else {
-                                        Spacer(Modifier.width(1.dp))
                                     }
+                                )
+                                SegmentedButton(
+                                    selected = !uiState.isSpecialModeActive,
+                                    onClick = { actions.onToggleSpecialMode(false) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                    icon = {},
+                                    label = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(FwIcons.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Text(
+                                                text = stringResource(R.string.viewer_mode_source),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (uiState.specialViewMode == SpecialViewMode.CSV && uiState.isSpecialModeActive && csvColCount > 0) {
+                                    val rowsLabel = pluralStringResource(R.plurals.viewer_status_csv_rows, csvRowCount, csvRowCount)
+                                    val colsLabel = pluralStringResource(R.plurals.viewer_status_csv_cols, csvColCount, csvColCount)
+                                    Text(
+                                        text = stringResource(R.string.viewer_status_csv_dims_format, rowsLabel, colsLabel),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                } else if (!uiState.isSpecialModeActive && uiState.supportsEncodingSwitch) {
+                                    FwStatusPill(
+                                        label = uiState.charsetName,
+                                        contentDescription = stringResource(R.string.action_change_encoding),
+                                        onClick = { showEncodingSheet = true }
+                                    )
                                 }
-
-                                if (uiState.canEdit) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        FilledTonalButton(
-                                            onClick = actions.onFormatReady,
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier.heightIn(min = 40.dp)
-                                        ) {
-                                            Icon(FwIcons.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.action_format), fontSize = 12.sp, maxLines = 1)
-                                        }
-
-                                        FilledTonalButton(
-                                            onClick = actions.onMinifyReady,
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier.heightIn(min = 40.dp)
-                                        ) {
-                                            Icon(FwIcons.Compress, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.action_minify), fontSize = 12.sp, maxLines = 1)
-                                        }
-                                    }
+                                FwStatusPill(
+                                    label = "Aa",
+                                    contentDescription = stringResource(R.string.action_display_options),
+                                    onClick = { showDisplaySheet = true }
+                                )
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (uiState.supportsEncodingSwitch) {
+                                    FwStatusPill(
+                                        label = uiState.charsetName,
+                                        contentDescription = stringResource(R.string.action_change_encoding),
+                                        onClick = { showEncodingSheet = true }
+                                    )
+                                }
+                                if (uiState.totalLines > 0) {
+                                    FwStatusPill(
+                                        label = stringResource(
+                                            R.string.viewer_status_line,
+                                            currentVisibleLine.coerceAtMost(uiState.totalLines),
+                                            uiState.totalLines
+                                        ),
+                                        contentDescription = stringResource(R.string.action_go_to_line),
+                                        onClick = { showGoToLineDialog = true }
+                                    )
                                 }
                             }
+                            FwStatusPill(
+                                label = "Aa",
+                                contentDescription = stringResource(R.string.action_display_options),
+                                onClick = { showDisplaySheet = true }
+                            )
                         }
                     }
                 },
                 modifier = modifier.fillMaxSize()
             ) { innerPadding ->
-                Column(Modifier.padding(innerPadding)) {
-                    if (searchActive) {
-                        SearchBarRow(
-                            query = query,
-                            search = uiState.search,
-                            currentMatchIndex = currentMatch,
-                            onQueryChange = {
-                                query = it
-                                currentMatch = -1
-                            },
-                            onClose = {
-                                query = ""
-                                currentMatch = -1
-                                actions.onClearSearch()
-                                searchActive = false
-                            },
-                            onPrev = { jumpTo(currentMatch - 1) },
-                            onNext = { jumpTo(currentMatch + 1) }
-                        )
-                    }
-
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                     if (uiState.isTruncatedByReadCap) {
                         InfoBanner(
                             text = stringResource(
@@ -452,11 +576,33 @@ fun TextViewerScreen(
                         )
                     }
 
-                    if (uiState.specialViewMode == SpecialViewMode.MARKDOWN && uiState.isSpecialModeActive && uiState.previewContent != null) {
-                        MarkdownPreviewView(markdownContent = uiState.previewContent)
+                    if (uiState.specialViewMode != SpecialViewMode.NONE && uiState.isSpecialModeActive && uiState.previewContent == null) {
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (uiState.specialViewMode == SpecialViewMode.MARKDOWN && uiState.isSpecialModeActive && uiState.previewContent != null) {
+                        MarkdownPreviewView(
+                            markdownContent = uiState.previewContent,
+                            editorFontSizeSp = editorFontSizeSp,
+                            onCopyCode = actions.onCopySnippet,
+                            modifier = Modifier.weight(1f)
+                        )
                     } else if (uiState.specialViewMode == SpecialViewMode.CSV && uiState.isSpecialModeActive && uiState.previewContent != null) {
                         val isTsv = uiState.title.endsWith(".tsv", ignoreCase = true)
-                        CsvTableView(csvContent = uiState.previewContent, delimiter = if (isTsv) '\t' else ',')
+                        CsvTableView(
+                            csvContent = uiState.previewContent,
+                            delimiter = if (isTsv) '\t' else ',',
+                            editorFontSizeSp = editorFontSizeSp,
+                            onTableMeta = { r, c ->
+                                csvRowCount = r
+                                csvColCount = c
+                            },
+                            onCopyCell = actions.onCopySnippet,
+                            modifier = Modifier.weight(1f)
+                        )
                     } else if (uiState.totalLines == 0) {
                         CenterBox {
                             Text(
@@ -465,27 +611,59 @@ fun TextViewerScreen(
                             )
                         }
                     } else {
-                        PagedTextBody(
+                        VirtualizedTextBody(
                             uiState = uiState,
+                            loadedPages = loadedPages,
                             listState = listState,
-                            pageCount = pageCount,
+                            syntaxLanguage = syntaxLanguage,
                             matchSet = matchSet,
+                            activeMatchLine = activeMatchLine,
+                            searchQuery = if (searchActive) committedSearchQuery else "",
+                            caseSensitive = caseSensitive,
+                            editorFontSizeSp = editorFontSizeSp,
                             wrapLines = wrapLines,
                             showLineNumbers = showLineNumbers,
-                            loadPage = actions.loadPage
+                            ensurePages = actions.ensurePages,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
 
-            if (showEncodingDialog) {
-                EncodingDialog(
+            if (showEncodingSheet) {
+                EncodingBottomSheet(
                     selected = if (uiState.isAutoCharset) null else uiState.charsetName,
                     onSelect = {
-                        showEncodingDialog = false
+                        showEncodingSheet = false
                         actions.onCharsetChange(it)
                     },
-                    onDismiss = { showEncodingDialog = false }
+                    onDismiss = { showEncodingSheet = false }
+                )
+            }
+
+            if (showDisplaySheet) {
+                FwDisplayOptionsSheet(
+                    fontSizeSp = editorFontSizeSp,
+                    onFontSizeChange = actions.onSetEditorFontSizeSp,
+                    showWrapOption = !uiState.isSpecialModeActive,
+                    wrapLines = wrapLines,
+                    onWrapLinesChange = actions.onSetWrapLines,
+                    showLineNumbersOption = !uiState.isSpecialModeActive,
+                    showLineNumbers = showLineNumbers,
+                    onShowLineNumbersChange = actions.onSetShowLineNumbers,
+                    encodingLabel = if (uiState.supportsEncodingSwitch) uiState.charsetName else null,
+                    onOpenEncoding = if (uiState.supportsEncodingSwitch) ({ showEncodingSheet = true }) else null,
+                    jumpActionLabel = if (uiState.totalLines > 1) stringResource(R.string.action_go_to_line) else null,
+                    onOpenJump = if (uiState.totalLines > 1) ({ showGoToLineDialog = true }) else null,
+                    onDismiss = { showDisplaySheet = false }
+                )
+            }
+
+            if (showGoToLineDialog && uiState.totalLines > 0) {
+                GoToLineDialog(
+                    totalLines = uiState.totalLines,
+                    onJump = ::jumpToLine,
+                    onDismiss = { showGoToLineDialog = false }
                 )
             }
         }
@@ -493,16 +671,12 @@ fun TextViewerScreen(
         is TextViewerUiState.Editing -> {
             var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
             val requestExitEdit = {
-                if (uiState.isDirty) {
-                    showDiscardDialog = true
-                } else {
-                    actions.onCancelEdit()
+                if (!uiState.isSaving) {
+                    if (uiState.isDirty) showDiscardDialog = true else actions.onCancelEdit()
                 }
             }
 
-            BackHandler {
-                requestExitEdit()
-            }
+            BackHandler { requestExitEdit() }
 
             if (showDiscardDialog) {
                 AlertDialog(
@@ -527,89 +701,87 @@ fun TextViewerScreen(
                 )
             }
 
-            val lineCount = remember(uiState.text) { countLinesFast(uiState.text) }
+            val editState = remember {
+                TextFieldState(initialText = uiState.text, initialSelection = TextRange.Zero)
+            }
+            val latestOnEditChange by rememberUpdatedState(actions.onEditTextChange)
+            val lastSyncedRevision = remember { intArrayOf(uiState.editRevision) }
+            val lastSyncedText = remember { arrayOf(uiState.text) }
+
+            LaunchedEffect(uiState.editRevision) {
+                if (uiState.editRevision != lastSyncedRevision[0]) {
+                    lastSyncedRevision[0] = uiState.editRevision
+                    lastSyncedText[0] = uiState.text
+                    if (editState.text.toString() != uiState.text) {
+                        editState.setTextAndPlaceCursorAtEnd(uiState.text)
+                    }
+                }
+            }
+
+            LaunchedEffect(editState) {
+                snapshotFlow { editState.text.toString() }
+                    .collect { current ->
+                        if (current != lastSyncedText[0]) {
+                            lastSyncedText[0] = current
+                            latestOnEditChange(current)
+                        }
+                    }
+            }
+
+            val currentText = editState.text
+            val lineCount = remember(currentText) { countLinesFast(currentText) }
+            val editorScroll = rememberScrollState()
 
             Scaffold(
+                contentWindowInsets = WindowInsets.statusBars,
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.imePadding().navigationBarsPadding()
+                    )
+                },
                 topBar = {
-                    Column {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = stringResource(R.string.viewer_edit_title, uiState.title.bidiIsolate()),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.viewer_edit_title, uiState.title.bidiIsolate()) +
+                                    if (uiState.isDirty) " •" else "",
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = requestExitEdit, enabled = !uiState.isSaving) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.action_close_edit)
                                 )
-                            },
-                            navigationIcon = {
-                                IconButton(onClick = requestExitEdit) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.action_close_edit)
-                                    )
-                                }
-                            },
-                            actions = {
-                                // 顶部仅保留复制与分享，格式化/压缩/保存统一放在下方编辑操作栏避免重复
-                                IconButton(onClick = actions.onCopyAll) {
-                                    Icon(FwIcons.ContentCopy, contentDescription = stringResource(R.string.action_copy))
-                                }
-                                IconButton(onClick = actions.onShare) {
-                                    Icon(Icons.Default.Share, contentDescription = stringResource(R.string.action_share))
-                                }
                             }
-                        )
-
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
+                        },
+                        actions = {
+                            Button(
+                                onClick = actions.onSaveEdit,
+                                enabled = !uiState.isSaving,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(end = 8.dp)
+                                    .heightIn(min = 38.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = actions.onFormatEdit,
-                                        enabled = !uiState.isSaving,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        modifier = Modifier.heightIn(min = 40.dp)
-                                    ) {
-                                        Icon(FwIcons.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.action_format), fontSize = 12.sp, maxLines = 1)
-                                    }
-
-                                    FilledTonalButton(
-                                        onClick = actions.onMinifyEdit,
-                                        enabled = !uiState.isSaving,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        modifier = Modifier.heightIn(min = 40.dp)
-                                    ) {
-                                        Icon(FwIcons.Compress, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.action_minify), fontSize = 12.sp, maxLines = 1)
-                                    }
-                                }
-
-                                Button(
-                                    onClick = actions.onSaveEdit,
-                                    enabled = !uiState.isSaving,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                    modifier = Modifier.heightIn(min = 40.dp)
-                                ) {
+                                if (uiState.isSaving) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
                                     Icon(FwIcons.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.action_save), fontSize = 12.sp, maxLines = 1)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.action_save), style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
-                    }
+                    )
                 },
                 modifier = modifier.fillMaxSize()
             ) { innerPadding ->
@@ -617,88 +789,209 @@ fun TextViewerScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .consumeWindowInsets(innerPadding)
-                        .imePadding()
                 ) {
-                    OutlinedTextField(
-                        value = uiState.text,
-                        enabled = !uiState.isSaving,
-                        onValueChange = actions.onEditTextChange,
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(8.dp),
-                        textStyle = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            lineHeight = LINE_HEIGHT_DP.sp
+                    ) {
+                        val extLanguage = remember(uiState.title) {
+                            LineSyntaxTokenizer.detectLanguage(uiState.title)
+                        }
+                        val sniffKey = if (extLanguage == SyntaxLanguage.PLAIN) {
+                            currentText.subSequence(0, minOf(currentText.length, 160)).toString()
+                        } else ""
+                        val editLanguage = remember(extLanguage, sniffKey) {
+                            if (extLanguage != SyntaxLanguage.PLAIN) extLanguage
+                            else LineSyntaxTokenizer.detectLanguage(uiState.title, sniffKey)
+                        }
+                        val editHighlighter = rememberSyntaxOutputTransformation(
+                            language = editLanguage,
+                            syntaxColors = LocalFwSyntaxColors.current
                         )
-                    )
+                        FwBasicTextField(
+                            state = editState,
+                            enabled = !uiState.isSaving,
+                            textStyle = editorCodeTextStyle(editorFontSizeSp).copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            outputTransformation = editHighlighter,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(editorScroll)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
 
+                    // 吸附在软键盘/导航栏上方的编辑工具栏
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.viewer_editor_stats,
-                                lineCount,
-                                lineCount,
-                                uiState.text.length
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                        ) {
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (uiState.isFormattable) {
+                                        FilledTonalButton(
+                                            onClick = actions.onFormatEdit,
+                                            enabled = !uiState.isSaving,
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.heightIn(min = 36.dp)
+                                        ) {
+                                            Icon(FwIcons.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(R.string.action_format), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                        }
+                                        FilledTonalButton(
+                                            onClick = actions.onMinifyEdit,
+                                            enabled = !uiState.isSaving,
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.heightIn(min = 36.dp)
+                                        ) {
+                                            Icon(FwIcons.Compress, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(R.string.action_minify), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = actions.onSaveAs,
+                                        enabled = !uiState.isSaving
+                                    ) {
+                                        Icon(
+                                            FwIcons.SaveAs,
+                                            contentDescription = stringResource(R.string.action_save_as),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                val linesText = pluralStringResource(R.plurals.viewer_editor_lines, lineCount, lineCount)
+                                val charsText = pluralStringResource(R.plurals.viewer_editor_chars, currentText.length, currentText.length)
+                                Text(
+                                    text = stringResource(R.string.viewer_editor_stats_format, linesText, charsText),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Error 态由宿主 ViewerUriHost 统一渲染（含操作出路）
+        // Error 态由宿主 ViewerUriHost 通过 FwErrorScaffold 统一渲染
         is TextViewerUiState.Error -> Unit
     }
 }
 
+/**
+ * 按行虚拟化流式正文：LazyColumn 直接索引 0..totalLines-1，
+ * 数据仍由 512 行 LRU 分页缓存（上限 9 页）按需供给，
+ * 使「跳转到行」与「搜索跳转」在自动换行与大字号下均实现 100% 像素级精确命中。
+ */
 @Composable
-private fun PagedTextBody(
+private fun VirtualizedTextBody(
     uiState: TextViewerUiState.Ready,
+    loadedPages: Map<Int, List<String>>,
     listState: LazyListState,
-    pageCount: Int,
+    syntaxLanguage: SyntaxLanguage,
     matchSet: Set<Int>,
+    activeMatchLine: Int,
+    searchQuery: String,
+    caseSensitive: Boolean,
+    editorFontSizeSp: Int,
     wrapLines: Boolean,
     showLineNumbers: Boolean,
-    loadPage: suspend (Int) -> List<String>
+    ensurePages: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val digits = maxOf(4, uiState.totalLines.toString().length)
-    val gutterWidth = (digits * 9f * fontScale + 8f).dp
+    val gutterWidth = (digits * (editorFontSizeSp * 0.65f) * fontScale + 8f).dp
+    val syntaxColors = LocalFwSyntaxColors.current
+    val placeholderHeight = (editorFontSizeSp * 1.55f * fontScale + 3f).dp
+
+    // 单一派生列表驱动缺失页预取，消除每行 LaunchedEffect 的协程风暴
+    val visibleMissingPages by remember(loadedPages) {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo
+                .map { it.index / TextViewerViewModel.PAGE_LINES }
+                .distinct()
+                .filter { it !in loadedPages }
+        }
+    }
+    LaunchedEffect(visibleMissingPages, uiState.revision) {
+        visibleMissingPages.forEach { pageIdx -> ensurePages(pageIdx) }
+    }
 
     if (wrapLines) {
         SelectionContainer {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 8.dp)
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                contentPadding = PaddingValues(vertical = 6.dp)
             ) {
-                items(count = pageCount, key = { it }, contentType = { "page" }) { page ->
-                    PagedTextItem(
-                        page = page,
-                        uiState = uiState,
-                        matchSet = matchSet,
-                        wrapLines = true,
-                        showLineNumbers = showLineNumbers,
-                        gutterWidth = gutterWidth,
-                        loadPage = loadPage
-                    )
+                items(count = uiState.totalLines, key = { it }, contentType = { "line" }) { lineIndex ->
+                    val pageIdx = lineIndex / TextViewerViewModel.PAGE_LINES
+                    val page = loadedPages[pageIdx]
+                    if (page == null) {
+                        Box(Modifier.fillMaxWidth().height(placeholderHeight))
+                    } else {
+                        val lineText = page.getOrElse(lineIndex % TextViewerViewModel.PAGE_LINES) { "" }
+                        TextLineRow(
+                            lineNumber = lineIndex + 1,
+                            line = lineText,
+                            syntaxLanguage = syntaxLanguage,
+                            syntaxColors = syntaxColors,
+                            searchQuery = searchQuery,
+                            caseSensitive = caseSensitive,
+                            isMatched = lineIndex in matchSet,
+                            isActiveMatch = lineIndex == activeMatchLine,
+                            editorFontSizeSp = editorFontSizeSp,
+                            wrapLines = true,
+                            showLineNumbers = showLineNumbers,
+                            gutterWidth = gutterWidth
+                        )
+                    }
                 }
             }
         }
     } else {
-        // wrapLines = false 时提供同步横向滚动容器，避免长行右侧被裁切不可见
         val horizontalScroll = rememberScrollState()
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val contentWidth = maxOf(maxWidth, (2400f * fontScale).dp)
+        val maxLoadedLineChars = remember(loadedPages) {
+            var maxLen = 0
+            for (lines in loadedPages.values) {
+                for (line in lines) {
+                    if (line.length > maxLen) maxLen = line.length
+                }
+            }
+            maxLen
+        }
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        ) {
+            val estimatedWidth = ((maxLoadedLineChars * (editorFontSizeSp * 0.65f) * fontScale).dp + gutterWidth + 48.dp)
+                .coerceAtMost((12000f * fontScale).dp)
+            val contentWidth = maxOf(maxWidth, estimatedWidth)
             SelectionContainer {
                 Box(
                     modifier = Modifier
@@ -710,18 +1003,30 @@ private fun PagedTextBody(
                         modifier = Modifier
                             .width(contentWidth)
                             .fillMaxHeight(),
-                        contentPadding = PaddingValues(vertical = 8.dp)
+                        contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
-                        items(count = pageCount, key = { it }, contentType = { "page" }) { page ->
-                            PagedTextItem(
-                                page = page,
-                                uiState = uiState,
-                                matchSet = matchSet,
-                                wrapLines = false,
-                                showLineNumbers = showLineNumbers,
-                                gutterWidth = gutterWidth,
-                                loadPage = loadPage
-                            )
+                        items(count = uiState.totalLines, key = { it }, contentType = { "line" }) { lineIndex ->
+                            val pageIdx = lineIndex / TextViewerViewModel.PAGE_LINES
+                            val page = loadedPages[pageIdx]
+                            if (page == null) {
+                                Box(Modifier.fillMaxWidth().height(placeholderHeight))
+                            } else {
+                                val lineText = page.getOrElse(lineIndex % TextViewerViewModel.PAGE_LINES) { "" }
+                                TextLineRow(
+                                    lineNumber = lineIndex + 1,
+                                    line = lineText,
+                                    syntaxLanguage = syntaxLanguage,
+                                    syntaxColors = syntaxColors,
+                                    searchQuery = searchQuery,
+                                    caseSensitive = caseSensitive,
+                                    isMatched = lineIndex in matchSet,
+                                    isActiveMatch = lineIndex == activeMatchLine,
+                                    editorFontSizeSp = editorFontSizeSp,
+                                    wrapLines = false,
+                                    showLineNumbers = showLineNumbers,
+                                    gutterWidth = gutterWidth
+                                )
+                            }
                         }
                     }
                 }
@@ -731,80 +1036,59 @@ private fun PagedTextBody(
 }
 
 @Composable
-private fun PagedTextItem(
-    page: Int,
-    uiState: TextViewerUiState.Ready,
-    matchSet: Set<Int>,
-    wrapLines: Boolean,
-    showLineNumbers: Boolean,
-    gutterWidth: Dp,
-    loadPage: suspend (Int) -> List<String>
-) {
-    val lines by produceState<List<String>?>(null, page, uiState.revision) {
-        value = runCatching { loadPage(page) }.getOrDefault(emptyList())
-    }
-    if (lines == null) {
-        val linesInPage = minOf(
-            TextViewerViewModel.PAGE_LINES,
-            uiState.totalLines - page * TextViewerViewModel.PAGE_LINES
-        ).coerceAtLeast(1)
-        Box(Modifier.height((linesInPage * LINE_HEIGHT_DP).dp))
-    } else {
-        PageContent(
-            page = page,
-            lines = lines!!,
-            matchSet = matchSet,
-            wrapLines = wrapLines,
-            showLineNumbers = showLineNumbers,
-            gutterWidth = gutterWidth
-        )
-    }
-}
-
-@Composable
-private fun PageContent(
-    page: Int,
-    lines: List<String>,
-    matchSet: Set<Int>,
+private fun TextLineRow(
+    lineNumber: Int,
+    line: String,
+    syntaxLanguage: SyntaxLanguage,
+    syntaxColors: FwSyntaxColors,
+    searchQuery: String,
+    caseSensitive: Boolean,
+    isMatched: Boolean,
+    isActiveMatch: Boolean,
+    editorFontSizeSp: Int,
     wrapLines: Boolean,
     showLineNumbers: Boolean,
     gutterWidth: Dp
 ) {
-    // 绝不在容器上设置覆盖子节点文本的 contentDescription，保证 TalkBack 可逐行朗读真实文件内容
-    Column(Modifier.fillMaxWidth()) {
-        lines.forEachIndexed { i, line ->
-            val globalLine = page * TextViewerViewModel.PAGE_LINES + i
-            Row(
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (matchSet.contains(globalLine)) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.surface
-                    )
-                    .padding(vertical = 2.dp, horizontal = 12.dp)
-            ) {
-                if (showLineNumbers) {
-                    Text(
-                        text = "${globalLine + 1}",
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.End,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(gutterWidth)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    text = line,
-                    fontSize = 13.sp,
-                    lineHeight = LINE_HEIGHT_DP.sp,
-                    fontFamily = FontFamily.Monospace,
-                    softWrap = wrapLines,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+    val highlighted = remember(line, syntaxLanguage, syntaxColors, searchQuery, caseSensitive, isActiveMatch) {
+        buildHighlightedLine(
+            line = line,
+            language = syntaxLanguage,
+            syntaxColors = syntaxColors,
+            searchQuery = searchQuery,
+            caseSensitive = caseSensitive,
+            isActiveMatchLine = isActiveMatch
+        )
+    }
+    val rowBg = when {
+        isActiveMatch -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        isMatched -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f)
+        else -> Color.Transparent
+    }
+
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBg)
+            .padding(vertical = 1.5.dp, horizontal = 12.dp)
+    ) {
+        if (showLineNumbers) {
+            Text(
+                text = lineNumber.toString(),
+                style = editorGutterTextStyle(editorFontSizeSp),
+                textAlign = TextAlign.End,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.width(gutterWidth)
+            )
+            Spacer(Modifier.width(10.dp))
         }
+        Text(
+            text = highlighted,
+            style = editorCodeTextStyle(editorFontSizeSp),
+            softWrap = wrapLines,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -823,105 +1107,76 @@ private fun InfoBanner(text: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchBarRow(
-    query: String,
-    search: SearchState,
-    currentMatchIndex: Int,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            modifier = Modifier.weight(1f)
-        )
-        val statusText = when (search) {
-            is SearchState.Searching -> stringResource(R.string.search_scanning)
-            is SearchState.Results -> when {
-                search.totalMatches == 0 -> stringResource(R.string.search_no_matches)
-                else -> {
-                    val displayIndex = if (currentMatchIndex >= 0) {
-                        (currentMatchIndex + 1).coerceAtMost(search.matchLines.size)
-                    } else {
-                        0
-                    }
-                    stringResource(R.string.search_match_position, displayIndex, search.totalMatches)
-                }
-            }
-            SearchState.Idle -> ""
-        }
-        Text(
-            text = statusText,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
-        val hasMatches = search is SearchState.Results && search.matchLines.isNotEmpty()
-        IconButton(onClick = onPrev, enabled = hasMatches) {
-            Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.action_previous_match))
-        }
-        IconButton(onClick = onNext, enabled = hasMatches) {
-            Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.action_next_match))
-        }
-        IconButton(onClick = onClose) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close_search))
-        }
-    }
-}
-
-@Composable
-private fun EncodingDialog(
+private fun EncodingBottomSheet(
     selected: String?,
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val scope = rememberCoroutineScope()
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.action_change_encoding)) },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.settings_clear_dialog_cancel))
-            }
-        },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                val options: List<Pair<String?, String>> = buildList {
-                    add(null to stringResource(R.string.encoding_auto))
-                    TextViewerViewModel.CHARSET_OPTIONS.forEach { add(it to it) }
-                }
-                options.forEach { (name, label) ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(
-                                selected = selected == name,
-                                role = Role.RadioButton,
-                                onClick = { onSelect(name) }
-                            )
-                            .padding(horizontal = 4.dp)
-                    ) {
-                        RadioButton(selected = selected == name, onClick = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, style = MaterialTheme.typography.bodyMedium)
+        sheetState = sheetState,
+        sheetMaxWidth = 600.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.action_change_encoding),
+                style = MaterialTheme.typography.titleMedium
+            )
+            FwGroupedCard {
+                Column(Modifier.selectableGroup()) {
+                    val options: List<Pair<String?, String>> = buildList {
+                        add(null to stringResource(R.string.encoding_auto))
+                        TextViewerViewModel.CHARSET_OPTIONS.forEach { add(it to it) }
+                    }
+                    options.forEachIndexed { index, (name, label) ->
+                        if (index > 0) FwCardDivider(insetStart = false)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .selectable(
+                                    selected = selected == name,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                sheetState.hide()
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (_: Throwable) {
+                                            }
+                                            onSelect(name)
+                                        }
+                                    }
+                                )
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            RadioButton(selected = selected == name, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
             }
         }
-    )
+    }
 }
 
 @Composable

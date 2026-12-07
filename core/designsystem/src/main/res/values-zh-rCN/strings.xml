@@ -2,34 +2,66 @@
     <string name="app_name">FileWise</string>
 
     <!-- 主界面与输入 -->
-    <string name="home_paste_clipboard">剪贴板粘贴</string>
-    <string name="home_open_file">打开本地文件</string>
-    <string name="recent_title">最近打开</string>
+    <string name="home_paste_clipboard">从剪贴板解析</string>
+    <string name="home_paste_subtitle">一键解析 JSON、日志或纯文本</string>
+    <string name="home_open_file">打开文件</string>
+    <string name="home_search_recent">搜索最近文件</string>
+    <string name="home_samples_label">快速体验示例</string>
     <string name="recent_empty_title">暂无最近文件</string>
-    <string name="recent_empty_desc">打开一个文件或从剪贴板粘贴开始体验</string>
-    <string name="sample_json_title">体验示例 JSON</string>
-    <string name="sample_log_title">体验示例日志</string>
+    <string name="recent_empty_desc">打开本地文件或从剪贴板粘贴内容开始查看</string>
+    <string name="recent_search_empty">未找到匹配文件</string>
+    <string name="recent_filter_all">全部</string>
+    <string name="recent_filter_json">JSON</string>
+    <string name="recent_filter_text">文本与代码</string>
+    <string name="recent_filter_image">图片</string>
+    <string name="recent_filter_hex">十六进制</string>
+    <string name="recent_bucket_today">今天</string>
+    <string name="recent_bucket_yesterday">昨天</string>
+    <string name="recent_bucket_earlier">更早</string>
+    <string name="recent_time_just_now">刚刚</string>
+    <plurals name="recent_time_minutes_ago">
+        <item quantity="other">%1$d 分钟前</item>
+    </plurals>
+    <plurals name="recent_time_hours_ago">
+        <item quantity="other">%1$d 小时前</item>
+    </plurals>
+    <string name="snackbar_recent_removed">已移除 %1$s</string>
+    <string name="sample_json_title">sample.json</string>
+    <string name="sample_log_title">sample.log</string>
     <string name="guide_set_default_title">如何设为系统默认打开方式</string>
     <string name="guide_set_default_body">1. 在文件管理器或聊天工具中打开一个文件；\n2. 点「打开」并选择 FileWise；\n3. 选择「始终」，下次同类文件直接秒开。</string>
 
     <!-- 设置界面 -->
     <string name="settings_title">设置</string>
-    <string name="settings_section_appearance">外观</string>
+    <string name="settings_section_appearance">外观与语言</string>
     <string name="settings_theme">主题模式</string>
     <string name="settings_theme_system">跟随系统</string>
-    <string name="settings_theme_light">浅色模式</string>
-    <string name="settings_theme_dark">深色模式</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_dynamic_color">动态取色</string>
+    <string name="settings_dynamic_color_desc">跟随系统壁纸自动配色（Material You）</string>
     <string name="settings_language">应用语言</string>
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_zh">简体中文</string>
 
-    <string name="settings_section_viewers">文件查看器偏好</string>
-    <string name="settings_viewer_text_title">文本与代码</string>
-    <string name="settings_viewer_text_desc">行号、自动换行、缩进及排版规则</string>
-    <string name="settings_text_title">文本与代码偏好</string>
-    <string name="settings_text_section_display">显示与阅读</string>
-    <string name="settings_text_section_formatting">排版与格式化</string>
+    <string name="settings_section_reading">阅读与编辑</string>
+    <string name="display_sheet_title">显示与阅读</string>
+    <string name="settings_font_size">代码字号</string>
+    <string name="settings_font_size_sample">val ready = true // %1$dsp</string>
+    <string name="settings_section_tips_privacy">使用技巧与隐私</string>
+    <string name="settings_default_opener">设为系统默认打开方式</string>
+    <string name="settings_default_opener_desc">在聊天软件与文件管理器中一键直达</string>
+    <string name="formatting_preview_title">实时效果预览</string>
+    <string name="formatting_preview_code">代码</string>
+    <string name="formatting_reset_defaults">恢复默认</string>
+    <string name="snackbar_formatting_reset">已恢复默认格式化规则</string>
+    <string name="formatting_eol_short_preserve">保持原样</string>
+    <string name="formatting_brace_short_same">同行 (K&amp;R)</string>
+    <string name="formatting_brace_short_new">换行 (Allman)</string>
+    <string name="formatting_sql_short_upper">大写</string>
+    <string name="formatting_sql_short_lower">小写</string>
+    <string name="formatting_sql_short_preserve">原样</string>
 
     <string name="settings_line_numbers">显示行号</string>
     <string name="settings_line_numbers_desc">在左侧边缘显示行号</string>
@@ -49,9 +81,6 @@
         <item quantity="other">%1$d 空格</item>
     </plurals>
     <string name="formatting_end_of_line">换行符规范 (EOL)</string>
-    <string name="formatting_eol_lf">LF (\\n - Unix/macOS)</string>
-    <string name="formatting_eol_crlf">CRLF (\\r\\n - Windows)</string>
-    <string name="formatting_eol_preserve">保持原文件换行符</string>
     <string name="formatting_eol_short_lf">LF</string>
     <string name="formatting_eol_short_crlf">CRLF</string>
 
@@ -66,8 +95,6 @@
 
     <string name="formatting_section_syntax">括号与语法细节</string>
     <string name="formatting_brace_style">大括号排版风格</string>
-    <string name="formatting_brace_style_same_line">同行末尾 (K&amp;R / 1TBS)</string>
-    <string name="formatting_brace_style_new_line">独立换行 (Allman)</string>
     <string name="formatting_bracket_spacing">对象花括号内侧空格</string>
     <string name="formatting_bracket_spacing_desc">在花括号内侧保留留白: { foo: bar }</string>
 
@@ -75,9 +102,6 @@
     <string name="formatting_sort_json_keys">JSON 对象键名排序</string>
     <string name="formatting_sort_json_keys_desc">格式化时按字母字典序对 JSON 键进行排序</string>
     <string name="formatting_sql_keyword_case">SQL 关键字大小写</string>
-    <string name="formatting_sql_case_upper">全部大写 (UPPERCASE)</string>
-    <string name="formatting_sql_case_lower">全部小写 (lowercase)</string>
-    <string name="formatting_sql_case_preserve">保持输入原样</string>
     <string name="formatting_xml_space_self_close">XML 自闭合标签空格</string>
     <string name="formatting_xml_space_self_close_desc">使用 &lt;tag /&gt; 代替 &lt;tag/&gt;</string>
 
@@ -85,7 +109,6 @@
     <string name="formatting_format_on_save">保存时自动格式化</string>
     <string name="formatting_format_on_save_desc">在编辑器中点击保存时，自动执行格式化排版</string>
 
-    <string name="settings_section_privacy">隐私与存储</string>
     <string name="settings_clear_recent">清除最近记录</string>
     <string name="settings_clear_recent_desc">清空首页最近打开的历史文件</string>
     <string name="settings_clear_dialog_title">清除最近记录</string>
@@ -106,6 +129,11 @@
     <string name="action_share">分享</string>
     <string name="action_search">搜索</string>
     <string name="action_close_search">关闭搜索</string>
+    <string name="action_clear_search">清空搜索</string>
+    <string name="action_decrease_font_size">减小字号</string>
+    <string name="action_increase_font_size">增大字号</string>
+    <string name="action_toggle_controls">切换工具栏显示</string>
+    <string name="action_retry">重试</string>
     <string name="action_format">格式化</string>
     <string name="action_minify">压缩</string>
     <string name="action_change_encoding">字符编码</string>
@@ -127,6 +155,54 @@
     <string name="action_discard">放弃修改</string>
     <string name="action_keep_editing">继续编辑</string>
     <string name="action_open_safe_hex">以只读 16 进制模式安全隔离分析</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_open">打开</string>
+    <string name="action_remove_short">移除</string>
+    <string name="action_display_options">显示选项</string>
+    <string name="action_go_to_line">跳转到行</string>
+    <string name="action_jump">跳转</string>
+    <string name="action_case_sensitive">区分大小写</string>
+    <string name="action_copy_path">复制路径</string>
+    <string name="action_copy_value">复制键值</string>
+    <string name="action_copy_key">复制键名</string>
+    <string name="action_copy_code">复制代码</string>
+    <string name="action_rotate_right">旋转 90°</string>
+
+    <string name="dialog_go_to_line_hint">输入行号（1–%1$d）</string>
+    <string name="viewer_status_line">第 %1$d / %2$d 行</string>
+    <plurals name="viewer_status_csv_rows">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <plurals name="viewer_status_csv_cols">
+        <item quantity="other">%1$d 列</item>
+    </plurals>
+    <string name="viewer_status_csv_dims_format">%1$s · %2$s</string>
+    <string name="viewer_mode_raw">源码</string>
+    <string name="viewer_mode_source">源码</string>
+    <string name="json_inspector_title">节点详情</string>
+    <string name="json_inspector_path">JSONPath 路径</string>
+    <string name="json_inspector_key">键名</string>
+    <string name="json_inspector_value">键值</string>
+    <string name="json_value_truncated_hint">预览已截断；点击「复制键值」将复制完整内容</string>
+    <string name="json_save_invalid_hint">保存前请先修正 JSON 语法错误</string>
+    <string name="csv_cell_title">单元格内容</string>
+    <string name="csv_cell_position">第 %1$d 行 · %2$s</string>
+    <string name="hex_jump_offset">跳转到偏移</string>
+    <string name="hex_jump_hint">十六进制（如 0x400）或十进制</string>
+    <string name="hex_jump_range_hint">有效范围：0x0 – 0x%1$s</string>
+    <string name="hex_jump_invalid">请输入有效范围内的偏移值</string>
+    <string name="hex_header_offset">偏移</string>
+    <string name="hex_header_ascii">ASCII</string>
+    <string name="hex_bytes_per_row">%1$dB</string>
+    <plurals name="hex_bytes_per_row_desc">
+        <item quantity="other">每行 %1$d 字节，点击切换</item>
+    </plurals>
+    <string name="hex_offset_pill_desc">当前偏移 %1$s，点击跳转</string>
+    <string name="hex_page_load_failed">十六进制数据加载失败</string>
+    <string name="image_bg_checker">棋盘透明底</string>
+    <string name="image_bg_dark">纯黑背景</string>
+    <string name="image_bg_light">纯白背景</string>
+    <string name="image_meta_format">%1$d × %2$d · %3$s · %4$d%%</string>
 
     <!-- 对话框与提示 -->
     <string name="dialog_unsaved_title">有未保存的更改</string>
@@ -141,8 +217,9 @@
     <string name="toast_content_too_large_copy">内容过大，无法直接复制到剪贴板（上限 %1$s）</string>
     <string name="toast_content_too_large_share">内容过大，无法以纯文本直接分享（上限 %1$s）</string>
     <string name="toast_preview_too_large">文件过大无法渲染富文本预览，已自动展示流式文本</string>
-    <string name="toast_edit_too_large">文件超出安全编辑上限（%1$s）</string>
     <string name="toast_file_truncated_cap">文件超出安全读取上限（%1$s），当前仅展示前部内容</string>
+    <string name="toast_share_failed">无法分享此文件</string>
+    <string name="dialog_save_as_readonly_title">文件为只读</string>
     <string name="err_save_permission_denied">当前文件为只读，请另存为新文件。</string>
 
     <!-- 错误呈现 -->
@@ -196,7 +273,6 @@
     <string name="shared_text_title">分享的文本</string>
     <string name="search_hint">在文件中搜索</string>
     <string name="search_no_matches">无匹配结果</string>
-    <string name="search_match_position">第 %1$d 个，共 %2$d 个</string>
     <plurals name="search_overflow">
         <item quantity="other">匹配超过 %1$d 个，仅显示前一部分。</item>
     </plurals>
@@ -209,12 +285,15 @@
     <string name="viewer_empty_file">文件为空</string>
     <string name="sample_log_content" tools:ignore="TypographyDashes">2026-08-20 22:00:00 [INFO] FileWise 已初始化。\n2026-08-20 22:00:01 [DEBUG] 流式行索引构建完成。\n2026-08-20 22:00:02 [INFO] 就绪。</string>
     <string name="viewer_mode_tree">树形视图</string>
-    <string name="viewer_mode_text">文本模式</string>
     <string name="viewer_mode_preview">预览视图</string>
     <string name="viewer_mode_table">表格视图</string>
-    <plurals name="viewer_editor_stats">
-        <item quantity="other">%1$d 行 • %2$d 字符</item>
+    <plurals name="viewer_editor_lines">
+        <item quantity="other">%1$d 行</item>
     </plurals>
+    <plurals name="viewer_editor_chars">
+        <item quantity="other">%1$d 字符</item>
+    </plurals>
+    <string name="viewer_editor_stats_format">%1$s • %2$s</string>
     <string name="security_badge_offline">100% 离线沙箱安全保护</string>
     <string name="csv_no_data">暂无表格数据</string>
 </resources>

@@ -41,7 +41,7 @@ plugins {
 android {
     namespace = "com.lianglliu.filewise"
 
-    // F-Droid / 侧载渠道不分语言资源包，保证多语言 APK 完整（docs/02 §1.1）
+    // F-Droid / 侧载渠道不分语言资源包，保证多语言 APK 完整（docs/engineering/build-and-quality.md §1.2）
     bundle {
         language {
             enableSplit = false

@@ -70,6 +70,10 @@ class RecentViewModelTest {
         assertEquals(1, vm.recentFiles.value.size)
         assertEquals("content://2", vm.recentFiles.value[0].uriString)
 
+        vm.restoreRecent(RecentFileItem("content://1", "1.txt", 100, ViewerType.TEXT, 1000L))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(2, vm.recentFiles.value.size)
+
         vm.clearAll()
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(0, vm.recentFiles.value.size)

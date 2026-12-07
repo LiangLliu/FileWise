@@ -88,4 +88,23 @@ class RecentFilesRepositoryTest {
         repo.clearAll()
         assertTrue(repo.recentFiles.first().isEmpty())
     }
+
+    @Test
+    fun restoreRecent_preservesChronologicalOrder() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepo(this, dispatcher)
+
+        val oldest = RecentFileItem("content://doc/1", "old.txt", 10L, ViewerType.TEXT, 1000L)
+        val middle = RecentFileItem("content://doc/2", "mid.txt", 20L, ViewerType.TEXT, 2000L)
+        val newest = RecentFileItem("content://doc/3", "new.txt", 30L, ViewerType.TEXT, 3000L)
+        repo.addRecent(oldest)
+        repo.addRecent(middle)
+        repo.addRecent(newest)
+
+        repo.removeRecent(middle.uriString)
+        repo.restoreRecent(middle)
+
+        val restored = repo.recentFiles.first()
+        assertEquals(listOf(newest.uriString, middle.uriString, oldest.uriString), restored.map { it.uriString })
+    }
 }

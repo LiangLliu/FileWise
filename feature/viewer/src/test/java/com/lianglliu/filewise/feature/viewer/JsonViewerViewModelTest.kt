@@ -369,4 +369,84 @@ class JsonViewerViewModelTest {
         assertTrue("Saved content must be formatted with newlines:\n${repo.rawText}", repo.rawText.contains("\n"))
         assertTrue(repo.rawText.indexOf("\"a\"") < repo.rawText.indexOf("\"b\""))
     }
+
+    @Test
+    fun searchAndInspectNode_autoExpandsAncestorsAndComputesJsonPath() = runTest {
+        val repo = FakeViewerFileRepository()
+        val nested = """{"users":[{"profile":{"email":"alice@example.com"}},{"profile":{"email":"bob@example.com"}}]}"""
+        val vm = JsonViewerViewModel(
+            uri = null,
+            initialRawJson = nested,
+            initialTitle = "users.json",
+            fileRepository = repo,
+            dispatchers = dispatchers(testScheduler)
+        )
+        advanceUntilIdle()
+
+        vm.collapseAll()
+        advanceUntilIdle()
+        assertEquals(1, (vm.uiState.value as JsonViewerUiState.Tree).rows.size)
+
+        vm.search("bob@example.com")
+        advanceUntilIdle()
+        val afterSearch = vm.uiState.value as JsonViewerUiState.Tree
+        assertEquals(1, afterSearch.matchNodeIds.size)
+        assertEquals(0, afterSearch.currentMatchIndex)
+        val matchedId = afterSearch.matchNodeIds.first()
+        assertTrue(
+            "Matched deeply nested node must become visible after ancestor expansion",
+            afterSearch.rows.any { it.nodeId == matchedId }
+        )
+
+        vm.inspectNode(matchedId)
+        advanceUntilIdle()
+        val inspected = (vm.uiState.value as JsonViewerUiState.Tree).inspectedNode
+        assertTrue(inspected != null)
+        assertEquals("$.users[1].profile.email", inspected?.jsonPath)
+        assertEquals("email", inspected?.key)
+        assertEquals("\"bob@example.com\"", inspected?.fullValue)
+
+        vm.dismissInspector()
+        assertEquals(null, (vm.uiState.value as JsonViewerUiState.Tree).inspectedNode)
+    }
+
+    @Test
+    fun saveInvalidJson_abortsWritePopulatesEditErrorAndDoesNotTrapEditor() = runTest {
+        val repo = FakeViewerFileRepository().apply { rawText = """{"ok":true}""" }
+        val fileUri = TestUri("content://dummy/valid.json")
+        val vm = JsonViewerViewModel(
+            uri = fileUri,
+            initialRawJson = """{"ok":true}""",
+            initialTitle = "valid.json",
+            fileRepository = repo,
+            dispatchers = dispatchers(testScheduler)
+        )
+        advanceUntilIdle()
+
+        vm.toggleEditMode(true)
+        vm.updateRawText("""{"ok":}""")
+
+        var saved = false
+        var failure: FwError? = null
+        vm.saveContent(
+            onSuccess = { saved = true },
+            onFailure = { failure = it }
+        )
+        advanceUntilIdle()
+
+        assertFalse("Invalid JSON must never be written to disk", saved)
+        assertTrue(failure is FwError.JsonSyntax)
+        assertEquals("""{"ok":true}""", repo.rawText)
+
+        val state = vm.uiState.value as JsonViewerUiState.Tree
+        assertTrue(state.isDirty)
+        assertTrue(state.editError is FwError.JsonSyntax)
+
+        // Discarding still cleanly exits Edit mode with the original valid JSON
+        vm.discardEdit()
+        advanceUntilIdle()
+        val afterDiscard = vm.uiState.value as JsonViewerUiState.Tree
+        assertFalse(afterDiscard.isEditing)
+        assertEquals("""{"ok":true}""", afterDiscard.rawJson)
+    }
 }

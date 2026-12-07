@@ -113,8 +113,162 @@ class TextWindowReader(
                 allLines.size < maxLines ||
                     (allLines.size == maxLines && !endsWithNewline(bytes, isUtf16, utf16BigEndian))
                 )
-            val window = taken.map { truncateForDisplay(it) }
+            val window = taken.map { truncateForDisplay(it, maxDisplayChars) }
             TextWindow(startLine, window, isPartial = budgetTruncated)
+        }
+    }
+
+    /**
+     * 逐行流式读取固定行数分页，避免单个 512 行分页因原始字节超过 [maxWindowBytes]
+     * 而被截断为空行：单行超出展示上限后仅保留前缀显示字节，其余原始字节直接流式跳过至 `\n`，
+     * 同时对整页字符总量施加内存保护上限。
+     */
+    suspend fun readLinesPage(
+        openStream: suspend () -> InputStream?,
+        anchors: List<LineAnchor>,
+        charset: Charset,
+        startLine: Int,
+        maxLines: Int
+    ): List<String> = withContext(dispatcher) {
+        require(startLine >= 0) { "startLine must be non-negative" }
+        require(maxLines > 0) { "maxLines must be positive" }
+        val safeAnchors = if (anchors.isEmpty()) listOf(LineAnchor(0, 0L)) else anchors
+        val anchor = floorAnchor(safeAnchors, startLine)
+        val stream = openStream() ?: return@withContext emptyList()
+
+        val ctx = currentCoroutineContext()
+        stream.use { rawInput ->
+            val input = if (rawInput is java.io.BufferedInputStream) {
+                rawInput
+            } else {
+                java.io.BufferedInputStream(rawInput, 32 * 1024)
+            }
+
+            var effectiveCharset = charset
+            val isUtf16 = LineIndexer.isUtf16(charset)
+            if (isUtf16 && charset == StandardCharsets.UTF_16) {
+                input.mark(2)
+                val b0 = input.read()
+                val b1 = input.read()
+                input.reset()
+                effectiveCharset = when {
+                    b0 == 0xFF && b1 == 0xFE -> StandardCharsets.UTF_16LE
+                    b0 == 0xFE && b1 == 0xFF -> StandardCharsets.UTF_16BE
+                    else -> StandardCharsets.UTF_16BE
+                }
+            }
+            val utf16BigEndian = effectiveCharset != StandardCharsets.UTF_16LE
+
+            skipFully(input, anchor.byteOffset) { ctx.ensureActive() }
+            var bomSkippedInStream = false
+            if (isUtf16 && anchor.byteOffset == 0L) {
+                input.mark(2)
+                val b0 = input.read()
+                val b1 = input.read()
+                if ((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF)) {
+                    bomSkippedInStream = true
+                } else {
+                    input.reset()
+                }
+            }
+
+            val linesToSkip = (startLine - anchor.lineIndex).coerceAtLeast(0)
+            skipLines(input, linesToSkip, isUtf16, utf16BigEndian) { ctx.ensureActive() }
+
+            val lines = ArrayList<String>(minOf(maxLines, 512))
+            val lineBuffer = ByteArrayOutputStream(1024)
+            var totalStoredChars = 0
+            val pairBuf = ByteArray(2)
+
+            for (lineIndex in 0 until maxLines) {
+                ctx.ensureActive()
+                val effectiveDisplayCap = if (totalStoredChars >= PAGE_SOFT_CHAR_BUDGET) {
+                    minOf(maxDisplayChars, FALLBACK_LONG_PAGE_LINE_CHARS)
+                } else {
+                    maxDisplayChars
+                }
+                val perLineByteCap = (effectiveDisplayCap.toLong() * 4L + 16L).coerceAtLeast(1024L)
+                lineBuffer.reset()
+                var bytesRead = 0L
+                var rawTruncated = false
+                var sawNewline = false
+                var ops = 0
+
+                if (isUtf16) {
+                    while (true) {
+                        if ((++ops and 0x3FFF) == 0) ctx.ensureActive()
+                        var pairRead = 0
+                        while (pairRead < 2) {
+                            val r = input.read(pairBuf, pairRead, 2 - pairRead)
+                            if (r == -1) break
+                            pairRead += r
+                        }
+                        if (pairRead == 0) break
+                        if (pairRead == 1) {
+                            if (bytesRead < perLineByteCap) {
+                                lineBuffer.write(pairBuf[0].toInt() and 0xFF)
+                            } else {
+                                rawTruncated = true
+                            }
+                            bytesRead += 1
+                            break
+                        }
+                        val b0 = pairBuf[0].toInt() and 0xFF
+                        val b1 = pairBuf[1].toInt() and 0xFF
+                        val unit = if (utf16BigEndian) (b0 shl 8) or b1 else (b1 shl 8) or b0
+                        if (unit == 0x0A) {
+                            sawNewline = true
+                            break
+                        }
+                        if (bytesRead + 2 <= perLineByteCap) {
+                            lineBuffer.write(b0)
+                            lineBuffer.write(b1)
+                        } else {
+                            rawTruncated = true
+                        }
+                        bytesRead += 2
+                    }
+                } else {
+                    while (true) {
+                        if ((++ops and 0x7FFF) == 0) ctx.ensureActive()
+                        val b = input.read()
+                        if (b == -1) break
+                        if (b == 0x0A) {
+                            sawNewline = true
+                            break
+                        }
+                        if (bytesRead < perLineByteCap) {
+                            lineBuffer.write(b)
+                        } else {
+                            rawTruncated = true
+                        }
+                        bytesRead++
+                    }
+                }
+
+                if (!sawNewline && bytesRead == 0L) break
+
+                val rawBytes = lineBuffer.toByteArray()
+                var decoded = decodeWindowBytes(rawBytes, effectiveCharset, endOfInput = !rawTruncated)
+                if (!bomSkippedInStream && anchor.byteOffset == 0L && linesToSkip == 0 && lineIndex == 0 &&
+                    decoded.isNotEmpty() && decoded[0] == BOM_CHAR
+                ) {
+                    decoded = decoded.substring(1)
+                }
+                if (!rawTruncated && decoded.endsWith('\r')) {
+                    decoded = decoded.substring(0, decoded.length - 1)
+                }
+                val finalLine = if (decoded.length > effectiveDisplayCap) {
+                    truncateForDisplay(decoded, effectiveDisplayCap)
+                } else if (rawTruncated) {
+                    decoded + "…"
+                } else {
+                    decoded
+                }
+                lines.add(finalLine)
+                totalStoredChars += finalLine.length
+            }
+            lines
         }
     }
 
@@ -214,9 +368,9 @@ class TextWindowReader(
         return source.substring(start, e)
     }
 
-    private fun truncateForDisplay(line: String): String {
-        if (line.length <= maxDisplayChars) return line
-        var cut = maxDisplayChars
+    private fun truncateForDisplay(line: String, limit: Int): String {
+        if (line.length <= limit) return line
+        var cut = limit
         if (cut > 0 && Character.isHighSurrogate(line[cut - 1])) {
             cut--
         }
@@ -263,5 +417,7 @@ class TextWindowReader(
     companion object {
         private const val NEWLINE: Byte = 0x0A
         private const val BOM_CHAR = '\uFEFF'
+        private const val PAGE_SOFT_CHAR_BUDGET = 1_000_000
+        private const val FALLBACK_LONG_PAGE_LINE_CHARS = 1024
     }
 }

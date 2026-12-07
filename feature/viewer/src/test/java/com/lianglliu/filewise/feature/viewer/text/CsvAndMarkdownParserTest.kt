@@ -80,4 +80,63 @@ class CsvAndMarkdownParserTest {
         assertEquals("Hello bold italic code gone FileWise", styled.text)
         assertTrue("Expected at least 5 inline style spans", styled.spanStyles.size >= 5)
     }
+
+    @Test
+    fun parseMarkdown_supportsTaskListsAndGfmTables() {
+        val md = """
+            - [x] Ship Prism Workbench
+            - [ ] Add more samples
+
+            | Name | Type |
+            | --- | :---: |
+            | api.json | JSON |
+            | app.log | LOG |
+        """.trimIndent()
+
+        val nodes = parseMarkdown(md)
+        assertEquals(MarkdownNode.TaskItem(true, "Ship Prism Workbench", 0), nodes[0])
+        assertEquals(MarkdownNode.TaskItem(false, "Add more samples", 0), nodes[1])
+        val table = nodes[2] as MarkdownNode.Table
+        assertEquals(listOf("Name", "Type"), table.headers)
+        assertEquals(listOf(listOf("api.json", "JSON"), listOf("app.log", "LOG")), table.rows)
+    }
+
+    @Test
+    fun parseOffsetInput_supportsHexAndDecimal() {
+        assertEquals(0x400L, com.lianglliu.filewise.feature.viewer.hex.parseOffsetInput("0x400"))
+        assertEquals(0x400L, com.lianglliu.filewise.feature.viewer.hex.parseOffsetInput("400h"))
+        assertEquals(0xFFL, com.lianglliu.filewise.feature.viewer.hex.parseOffsetInput("FF"))
+        assertEquals(1024L, com.lianglliu.filewise.feature.viewer.hex.parseOffsetInput("1024"))
+        assertEquals(null, com.lianglliu.filewise.feature.viewer.hex.parseOffsetInput("not_a_number"))
+        assertEquals(null, com.lianglliu.filewise.feature.viewer.hex.parseOffsetInput("0x-1"))
+        assertEquals(null, com.lianglliu.filewise.feature.viewer.hex.parseOffsetInput("+10"))
+    }
+
+    @Test
+    fun parseMarkdown_handlesEscapedPipesNonTableDividersImagesAndParenUrls() {
+        val md = """
+            a | b
+            ---
+
+            | Expr | Note |
+            | - | - |
+            | `a | b` | a \| b |
+
+            ----
+        """.trimIndent()
+        val nodes = parseMarkdown(md)
+        // First block is NOT a table because separator "---" has no pipes/matching column count
+        assertEquals(MarkdownNode.Paragraph("a | b"), nodes[0])
+        assertEquals(MarkdownNode.Divider, nodes[1])
+        val table = nodes[2] as MarkdownNode.Table
+        assertEquals(listOf("`a | b`", "a | b"), table.rows[0])
+        assertEquals(MarkdownNode.Divider, nodes[3])
+
+        val styled = renderInlineMarkdown(
+            text = "![Logo](https://example.com/a.png) and [Kotlin](https://en.wikipedia.org/wiki/Kotlin_(lang)) and [Bad](javascript:alert(1))",
+            inlineCodeBg = Color.Gray,
+            linkColor = Color.Blue
+        )
+        assertEquals("[Logo] and Kotlin and Bad", styled.text)
+    }
 }

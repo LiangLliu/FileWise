@@ -29,8 +29,16 @@ class FakeUserPreferencesRepository : UserPreferencesRepository {
         _prefs.value = _prefs.value.copy(themeMode = mode)
     }
 
+    override suspend fun setDynamicColor(enabled: Boolean) {
+        _prefs.value = _prefs.value.copy(dynamicColor = enabled)
+    }
+
     override suspend fun setLanguage(language: com.lianglliu.filewise.core.model.AppLanguage) {
         _prefs.value = _prefs.value.copy(language = language)
+    }
+
+    override suspend fun setEditorFontSizeSp(sizeSp: Int) {
+        _prefs.value = _prefs.value.copy(editorFontSizeSp = sizeSp)
     }
 
     override suspend fun setWrapLines(wrap: Boolean) {
@@ -43,6 +51,10 @@ class FakeUserPreferencesRepository : UserPreferencesRepository {
 
     override suspend fun setShowLineNumbers(show: Boolean) {
         _prefs.value = _prefs.value.copy(showLineNumbers = show)
+    }
+
+    override suspend fun setHomeGuideDismissed(dismissed: Boolean) {
+        _prefs.value = _prefs.value.copy(homeGuideDismissed = dismissed)
     }
 
     override suspend fun setFormattingPreferences(formatting: com.lianglliu.filewise.core.model.FormattingPreferences) {
@@ -136,11 +148,17 @@ class SettingsViewModelTest {
         vm.setShowLineNumbers(false)
         vm.setWrapLines(false)
         vm.setTabSize(4)
+        vm.setDynamicColor(false)
+        vm.setEditorFontSizeSp(16)
+        vm.setHomeGuideDismissed(true)
         advanceUntilIdle()
 
         assertEquals(false, vm.userPreferences.value.showLineNumbers)
         assertEquals(false, vm.userPreferences.value.wrapLines)
         assertEquals(4, vm.userPreferences.value.tabSize)
+        assertEquals(false, vm.userPreferences.value.dynamicColor)
+        assertEquals(16, vm.userPreferences.value.editorFontSizeSp)
+        assertEquals(true, vm.userPreferences.value.homeGuideDismissed)
         job.cancel()
     }
 

@@ -22,8 +22,8 @@ FileWise is a lightweight, zero-permission file viewer and editor for Android. D
   * **CSV / TSV**: Dedicated Table View with aligned columns, sticky header, alternating rows, RFC 4180 multiline quotes, and horizontal scroll, alongside raw text mode.
   * **Markdown (`.md`)**: Instant Preview Mode rendering headings (H1–H6), inline styles (bold, italic, inline code, strikethrough, links), blockquotes, nested lists, and code blocks, alongside editable text mode.
 * **Large Files & Logs (`.log`, `.txt`)**: Sparse index window reader supporting large files smoothly without out-of-memory errors; multi-encoding detection (UTF-8, GB18030, Big5, Shift_JIS, UTF-16LE/BE) and single-pass background search.
-* **Images (`.png`, `.jpg`, `.webp`, `.gif`, `.bmp`)**: Memory-safe two-phase decode with EXIF orientation correction, downsampling, checkerboard transparency, bounded pinch-to-zoom/pan, and double-tap reset. (`.svg` opens as editable XML/text.)
-* **Hex Fallback (`.bin`, `.pdf`, `.zip`, etc.)**: 4KB paged hexadecimal inspector displaying Offset, Hex, and ASCII columns.
+* **Images (`.png`, `.jpg`, `.webp`, `.gif`, `.bmp`, `.heif`, `.heic`)**: Memory-safe two-phase decode with EXIF orientation correction, downsampling, immersive tap-to-hide system bars, backdrop switcher (checkerboard / dark / light), 90° animated preview rotation, focal pinch-to-zoom (`1x–6x`), `1x ↔ 2.5x` double-tap zoom, and quick share. (`.svg` opens as editable XML/text.)
+* **Hex Fallback (`.bin`, `.pdf`, `.zip`, etc.)**: 4KB paged hexadecimal inspector with sticky Offset/Hex/ASCII headers, adaptive `8B` / `16B` row width toggle, and Jump-to-Offset navigation.
 * **Editing & Persistence**: In-place saving for writable URIs within memory limits, and Storage Access Framework (SAF) "Save As" (`ACTION_CREATE_DOCUMENT`) for read-only or newly created content.
 * **Pre-Execution Threat Detection**: Offline binary signature and malicious shell pattern scanner protecting devices from dangerous executables (ELF, DEX, APK, PE) before parsing, offering isolated Hex inspection fallback.
 
@@ -91,10 +91,16 @@ FileWise/
 
 ## Documentation
 
-* [Architecture Specification](docs/01-architecture-spec.md): Architectural design, memory caps, SoA JSON engine, and routing pipeline.
-* [Engineering & Quality](docs/02-engineering-and-quality.md): Build configuration, R8 optimization, threat model, and test coverage.
-* [Release Playbook](docs/03-release-playbook.md): Distribution channels, metadata structure, and release checklist.
-* [Internationalization & A11y](docs/04-i18n.md): Localization keys contract, bidirectional text safety, and accessibility requirements.
+* [Documentation Index](docs/README.md): Full guide organized into Product/UX Design (`docs/design/`) and Engineering (`docs/engineering/`).
+* **Product & UX Design (`docs/design/`)**:
+  * [Product Requirements](docs/design/product-requirements.md): Positioning, user scenarios (JTBD), feature matrix, and scope guardrails.
+  * [Design System (Prism Workbench)](docs/design/design-system.md): Material 3 color tokens, semantic badges, syntax palette, and typography.
+  * [Interaction Specification](docs/design/interaction-spec.md): UX audit, navigation architecture, screen wireframes, and Android UX standards.
+* **Engineering & Release (`docs/engineering/`)**:
+  * [Architecture Specification](docs/engineering/architecture.md): Multi-module graph, memory caps, SoA JSON engine, and security routing pipeline.
+  * [Build & Quality](docs/engineering/build-and-quality.md): Toolchain, R8 optimization, threat model, and automated test suite.
+  * [Internationalization & A11y](docs/engineering/i18n-and-a11y.md): Localization conventions, BiDi safety, TalkBack, and WCAG AA contrast.
+  * [Release Playbook](docs/engineering/release-playbook.md): Distribution channels, CI/CD release pipeline, Fastlane metadata, and checklist.
 * [Privacy Policy](docs/privacy-policy.html): Complete privacy policy statement.
 
 ---

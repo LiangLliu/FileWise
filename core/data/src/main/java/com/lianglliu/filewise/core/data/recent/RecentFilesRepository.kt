@@ -20,6 +20,7 @@ import java.io.IOException
 interface RecentFilesRepository {
     val recentFiles: Flow<List<RecentFileItem>>
     suspend fun addRecent(item: RecentFileItem)
+    suspend fun restoreRecent(item: RecentFileItem) = addRecent(item)
     suspend fun removeRecent(uriString: String)
     suspend fun clearAll()
 }
@@ -54,6 +55,21 @@ class DefaultRecentFilesRepository(
             }
         } catch (_: IOException) {
             // 磁盘满等瞬态 IO 异常不令主流程崩溃
+        }
+    }
+
+    override suspend fun restoreRecent(item: RecentFileItem): Unit = withContext(dispatchers.io) {
+        try {
+            dataStore.edit { preferences ->
+                val current = parseRecentItems(preferences[KEY_RECENT_DATA] ?: "")
+                val updated = current.filterNot { it.uriString == item.uriString }.toMutableList()
+                val insertIndex = updated.indexOfFirst { it.timestamp < item.timestamp }
+                    .let { if (it == -1) updated.size else it }
+                updated.add(insertIndex, item)
+                val trimmed = if (updated.size > Limits.RECENT_MAX) updated.subList(0, Limits.RECENT_MAX) else updated
+                preferences[KEY_RECENT_DATA] = serializeRecentItems(trimmed)
+            }
+        } catch (_: IOException) {
         }
     }
 

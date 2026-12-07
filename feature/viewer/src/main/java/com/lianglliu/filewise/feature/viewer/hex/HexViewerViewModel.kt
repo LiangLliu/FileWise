@@ -19,7 +19,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 sealed interface HexViewerUiState {
@@ -37,7 +39,7 @@ sealed interface HexViewerUiState {
 
 /**
  * 十六进制查看器：[Limits.HEX_PAGE_BYTES] 每页、LRU [Limits.HEX_PAGE_CACHE] 页缓存、
- * 在途去重 + 视口邻近预取；单页 I/O 失败绝不污染缓存，允许滚动重试。
+ * 在途去重 + 视口邻近预取 + 响应式分页快照（支持按行虚拟化与精确偏移跳转）。
  */
 class HexViewerViewModel(
     private val uri: Uri,
@@ -49,6 +51,14 @@ class HexViewerViewModel(
 
     private val _uiState = MutableStateFlow<HexViewerUiState>(HexViewerUiState.Loading)
     val uiState: StateFlow<HexViewerUiState> = _uiState.asStateFlow()
+
+    private val _loadedPages = MutableStateFlow<Map<Int, List<HexLine>>>(emptyMap())
+    val loadedPages: StateFlow<Map<Int, List<HexLine>>> = _loadedPages.asStateFlow()
+
+    private val _failedPages = MutableStateFlow<Set<Int>>(emptySet())
+    val failedPages: StateFlow<Set<Int>> = _failedPages.asStateFlow()
+
+    private class TerminalFwErrorException(val error: FwError) : IOException()
 
     private val byteReader = ByteWindowReader(dispatchers.io)
     private val dumper = HexDumper()
@@ -88,6 +98,19 @@ class HexViewerViewModel(
             return ready.pageCount
         }
 
+    fun retryPage(page: Int) {
+        if (page < 0 || page >= pageCount) return
+        _failedPages.update { it - page }
+        viewModelScope.launch {
+            try {
+                pageDump(page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     suspend fun pageDump(page: Int): List<HexLine> {
         if (page < 0) return emptyList()
         val requestRev = synchronized(pageLock) {
@@ -96,31 +119,36 @@ class HexViewerViewModel(
         }
         val deferred = synchronized(pageLock) {
             inFlightPages.getOrPut(page) {
-                viewModelScope.async(start = CoroutineStart.LAZY) { loadPageFromDisk(page) }
-            }
-        }
-        return try {
-            val lines = try {
-                deferred.await()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // 单页 IO 失败不写入缓存，滚动回来可自动重试
-                return emptyList()
-            }
-            synchronized(pageLock) {
-                if (dataRevision == requestRev) {
-                    pageCache[page] = lines
-                }
-            }
-            lines
-        } finally {
-            synchronized(pageLock) {
-                if (inFlightPages[page] === deferred) {
-                    inFlightPages.remove(page)
+                viewModelScope.async(start = CoroutineStart.LAZY) { loadPageFromDisk(page) }.also { job ->
+                    job.invokeOnCompletion {
+                        synchronized(pageLock) {
+                            if (inFlightPages[page] === job) {
+                                inFlightPages.remove(page)
+                            }
+                        }
+                    }
                 }
             }
         }
+        val lines = try {
+            deferred.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TerminalFwErrorException) {
+            _uiState.value = HexViewerUiState.Error(e.error)
+            return emptyList()
+        } catch (_: Throwable) {
+            _failedPages.update { it + page }
+            return emptyList()
+        }
+        synchronized(pageLock) {
+            if (dataRevision == requestRev) {
+                pageCache[page] = lines
+                _loadedPages.value = pageCache.toMap()
+            }
+        }
+        _failedPages.update { it - page }
+        return lines
     }
 
     private suspend fun loadPageFromDisk(page: Int): List<HexLine> {
@@ -129,7 +157,15 @@ class HexViewerViewModel(
             openStream = {
                 when (val res = fileRepository.openStream(uri)) {
                     is FwResult.Success -> res.data
-                    is FwResult.Failure -> throw IOException("Failed to open stream: ${res.error}")
+                    is FwResult.Failure -> {
+                        if (res.error is FwError.UriExpired ||
+                            res.error is FwError.PermissionDenied ||
+                            res.error is FwError.NotFound
+                        ) {
+                            throw TerminalFwErrorException(res.error)
+                        }
+                        throw IOException("Failed to open stream: ${res.error}")
+                    }
                 }
             },
             offset = offset,
@@ -144,29 +180,43 @@ class HexViewerViewModel(
                 val descriptor = fileRepository.getDescriptor(uri)
                 title = descriptor.displayName
                 var effectiveBytes = descriptor.sizeBytes
-                // 若 provider 无法报告尺寸（返回 0），探测首字节确认真实是否为空文件
                 var isEmptyFile = effectiveBytes == 0L
                 if (effectiveBytes <= 0L) {
-                    val probe = fileRepository.readHeader(uri, Limits.HEX_PAGE_BYTES)
-                    if (probe is FwResult.Success) {
-                        if (probe.data.isNotEmpty()) {
-                            isEmptyFile = false
-                            effectiveBytes = probe.data.size.toLong()
-                        } else {
-                            isEmptyFile = true
+                    when (val opened = fileRepository.openStream(uri)) {
+                        is FwResult.Success -> {
+                            val counted = withContext(dispatchers.io) {
+                                opened.data.use { stream ->
+                                    val buf = ByteArray(32 * 1024)
+                                    var total = 0L
+                                    while (total < limits.readHardCap) {
+                                        val toRead = minOf(buf.size.toLong(), limits.readHardCap - total).toInt()
+                                        val r = stream.read(buf, 0, toRead)
+                                        if (r == -1) break
+                                        total += r
+                                    }
+                                    total
+                                }
+                            }
+                            effectiveBytes = counted
+                            isEmptyFile = counted == 0L
                         }
-                    } else if (probe is FwResult.Failure) {
-                        _uiState.value = HexViewerUiState.Error(probe.error)
-                        return@launch
+                        is FwResult.Failure -> {
+                            _uiState.value = HexViewerUiState.Error(opened.error)
+                            return@launch
+                        }
                     }
                 }
+                val pages = if (isEmptyFile) 0 else pageCountFor(effectiveBytes)
                 _uiState.value = HexViewerUiState.Ready(
                     title = title,
                     totalBytes = effectiveBytes,
-                    pageCount = if (isEmptyFile) 0 else pageCountFor(effectiveBytes),
+                    pageCount = pages,
                     isEmpty = isEmptyFile,
                     revision = dataRevision
                 )
+                if (!isEmptyFile && pages > 0) {
+                    ensurePages(0)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

@@ -19,7 +19,14 @@ import kotlinx.coroutines.withContext
 
 sealed interface ImageViewerUiState {
     data object Loading : ImageViewerUiState
-    data class Ready(val title: String, val bitmap: Bitmap) : ImageViewerUiState
+    data class Ready(
+        val title: String,
+        val bitmap: Bitmap,
+        val originalWidth: Int = bitmap.width,
+        val originalHeight: Int = bitmap.height,
+        val sizeBytes: Long = 0L,
+        val mimeType: String? = null
+    ) : ImageViewerUiState
     data class Error(val error: FwError) : ImageViewerUiState
 }
 
@@ -47,10 +54,12 @@ class ImageViewerViewModel(
                 null
             }
             val title = descriptor?.displayName ?: uri.lastPathSegment ?: ""
+            val sizeBytes = descriptor?.sizeBytes ?: 0L
+            val mimeType = descriptor?.mimeType
             var decodeError: FwError? = null
-            val bitmap = withContext(dispatchers.io) {
+            val loaded = withContext(dispatchers.io) {
                 try {
-                    BitmapLoader.load(
+                    BitmapLoader.loadWithMeta(
                         openStream = {
                             when (val res = fileRepository.openStream(uri)) {
                                 is FwResult.Success -> res.data
@@ -80,14 +89,18 @@ class ImageViewerViewModel(
             }
             _uiState.value = when {
                 decodeError != null -> ImageViewerUiState.Error(decodeError)
-                bitmap != null -> ImageViewerUiState.Ready(title, bitmap)
+                loaded != null -> ImageViewerUiState.Ready(
+                    title = title,
+                    bitmap = loaded.bitmap,
+                    originalWidth = loaded.originalWidth,
+                    originalHeight = loaded.originalHeight,
+                    sizeBytes = sizeBytes,
+                    mimeType = mimeType
+                )
                 else -> ImageViewerUiState.Error(FwError.DecodeFailed("image"))
             }
         }
     }
-
-    // 注意：Android 8+（minSdk = 26）Bitmap 原生像素由 NativeAllocationRegistry 随 GC 安全回收；
-    // 在 onCleared() 中主动调用 bitmap.recycle() 会与 Compose RenderThread 退出动画竞态触发崩溃。
 
     companion object {
         fun provideFactory(

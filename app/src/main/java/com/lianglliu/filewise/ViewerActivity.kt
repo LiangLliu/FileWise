@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +35,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lianglliu.filewise.core.designsystem.R
 import com.lianglliu.filewise.core.designsystem.theme.FileWiseTheme
@@ -39,6 +43,7 @@ import com.lianglliu.filewise.core.model.ThemeMode
 import com.lianglliu.filewise.core.model.UserPreferences
 import com.lianglliu.filewise.feature.viewer.json.JsonViewerViewModel
 import com.lianglliu.filewise.feature.viewer.text.TextViewerViewModel
+import kotlinx.coroutines.launch
 
 data class ViewerSession(
     val id: Int,
@@ -82,100 +87,130 @@ class ViewerActivity : AppCompatActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            var forceDarkSystemBars by remember { mutableStateOf(false) }
+            var systemBarsDarkOverride by remember { mutableStateOf<Boolean?>(null) }
 
-            LaunchedEffect(isDarkTheme, forceDarkSystemBars) {
-                applyThemedSystemBars(isDarkTheme || forceDarkSystemBars)
+            LaunchedEffect(isDarkTheme, systemBarsDarkOverride) {
+                applyThemedSystemBars(systemBarsDarkOverride ?: isDarkTheme)
             }
 
-            FileWiseTheme(darkTheme = isDarkTheme) {
-                val session = activeSession
-                val openDocContract = remember { ActivityResultContracts.OpenDocument() }
-                val reopenPicker = rememberLauncherForActivityResult(
-                    contract = openDocContract
-                ) { picked: Uri? ->
-                    if (picked != null) {
-                        takePersistableUriPermissionBestEffort(contentResolver, picked)
-                        switchSession(ViewerSession(id = nextSessionId++, uri = picked, payload = null))
+            val displayCallbacks = remember(container) {
+                ViewerDisplayCallbacks(
+                    onSetFontSizeSp = { size ->
+                        lifecycleScope.launch { container.userPreferencesRepository.setEditorFontSizeSp(size) }
+                    },
+                    onSetWrapLines = { wrap ->
+                        lifecycleScope.launch { container.userPreferencesRepository.setWrapLines(wrap) }
+                    },
+                    onSetShowLineNumbers = { show ->
+                        lifecycleScope.launch { container.userPreferencesRepository.setShowLineNumbers(show) }
                     }
-                }
+                )
+            }
 
-                when {
-                    session.payload != null && session.payload.isJson -> {
-                        LaunchedEffect(session.id) { forceDarkSystemBars = false }
-                        val factory = remember(session.id, container) {
-                            JsonViewerViewModel.provideFactory(
-                                uri = null,
-                                initialRawJson = session.payload.content,
-                                fileRepository = container.fileRepository,
-                                dispatchers = container.dispatchers,
-                                initialTitle = session.payload.title,
-                                limits = container.limits
+            FileWiseTheme(
+                darkTheme = isDarkTheme,
+                dynamicColor = userPrefs.dynamicColor
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    val session = activeSession
+                    var forcePayloadText by rememberSaveable(session.id) { mutableStateOf(false) }
+                    val openDocContract = remember { ActivityResultContracts.OpenDocument() }
+                    val reopenPicker = rememberLauncherForActivityResult(
+                        contract = openDocContract
+                    ) { picked: Uri? ->
+                        if (picked != null) {
+                            takePersistableUriPermissionBestEffort(contentResolver, picked)
+                            switchSession(ViewerSession(id = nextSessionId++, uri = picked, payload = null))
+                        }
+                    }
+
+                    when {
+                        session.payload != null && session.payload.isJson && !forcePayloadText -> {
+                            LaunchedEffect(session.id) { systemBarsDarkOverride = null }
+                            val factory = remember(session.id, container) {
+                                JsonViewerViewModel.provideFactory(
+                                    uri = null,
+                                    initialRawJson = session.payload.content,
+                                    fileRepository = container.fileRepository,
+                                    dispatchers = container.dispatchers,
+                                    initialTitle = session.payload.title,
+                                    limits = container.limits
+                                )
+                            }
+                            val vm: JsonViewerViewModel = viewModel(
+                                key = "json_session_${session.id}",
+                                factory = factory
+                            )
+                            RenderJsonViewerState(
+                                uiState = vm.uiState.collectAsStateWithLifecycle().value,
+                                vm = vm,
+                                editorFontSizeSp = userPrefs.editorFontSizeSp,
+                                wrapLines = userPrefs.wrapLines,
+                                showLineNumbers = userPrefs.showLineNumbers,
+                                displayCallbacks = displayCallbacks,
+                                onBack = { finish() },
+                                onViewAsText = { forcePayloadText = true },
+                                formatting = userPrefs.formatting,
+                                errorTitle = session.payload.title
                             )
                         }
-                        val vm: JsonViewerViewModel = viewModel(
-                            key = "json_session_${session.id}",
-                            factory = factory
-                        )
-                        RenderJsonViewerState(
-                            uiState = vm.uiState.collectAsStateWithLifecycle().value,
-                            vm = vm,
-                            tabSize = userPrefs.tabSize,
-                            wrapLines = userPrefs.wrapLines,
-                            showLineNumbers = userPrefs.showLineNumbers,
-                            onBack = { finish() },
-                            formatting = userPrefs.formatting
-                        )
-                    }
-                    session.payload != null -> {
-                        LaunchedEffect(session.id) { forceDarkSystemBars = false }
-                        val factory = remember(session.id, container) {
-                            TextViewerViewModel.provideFactory(
-                                uri = null,
-                                initialText = session.payload.content,
-                                initialTitle = session.payload.title,
-                                fileRepository = container.fileRepository,
-                                dispatchers = container.dispatchers,
-                                limits = container.limits,
-                                charsetDetector = container.charsetDetector
+                        session.payload != null -> {
+                            LaunchedEffect(session.id) { systemBarsDarkOverride = null }
+                            val factory = remember(session.id, container) {
+                                TextViewerViewModel.provideFactory(
+                                    uri = null,
+                                    initialText = session.payload.content,
+                                    initialTitle = session.payload.title,
+                                    fileRepository = container.fileRepository,
+                                    dispatchers = container.dispatchers,
+                                    limits = container.limits,
+                                    charsetDetector = container.charsetDetector
+                                )
+                            }
+                            val vm: TextViewerViewModel = viewModel(
+                                key = "text_session_${session.id}",
+                                factory = factory
+                            )
+                            RenderTextViewerState(
+                                uiState = vm.uiState.collectAsStateWithLifecycle().value,
+                                vm = vm,
+                                editorFontSizeSp = userPrefs.editorFontSizeSp,
+                                wrapLines = userPrefs.wrapLines,
+                                showLineNumbers = userPrefs.showLineNumbers,
+                                displayCallbacks = displayCallbacks,
+                                onBack = { finish() },
+                                formatting = userPrefs.formatting,
+                                errorTitle = session.payload.title
                             )
                         }
-                        val vm: TextViewerViewModel = viewModel(
-                            key = "text_session_${session.id}",
-                            factory = factory
-                        )
-                        RenderTextViewerState(
-                            uiState = vm.uiState.collectAsStateWithLifecycle().value,
-                            vm = vm,
-                            wrapLines = userPrefs.wrapLines,
-                            showLineNumbers = userPrefs.showLineNumbers,
-                            onBack = { finish() },
-                            formatting = userPrefs.formatting
-                        )
-                    }
-                    session.uri != null -> {
-                        ViewerUriHost(
-                            uri = session.uri,
-                            sessionKey = "uri_session_${session.id}",
-                            wrapLines = userPrefs.wrapLines,
-                            showLineNumbers = userPrefs.showLineNumbers,
-                            tabSize = userPrefs.tabSize,
-                            onBack = { finish() },
-                            onForceDarkSystemBars = { forceDarkSystemBars = it },
-                            formatting = userPrefs.formatting
-                        )
-                    }
-                    else -> {
-                        LaunchedEffect(session.id) { forceDarkSystemBars = false }
-                        Column(
-                            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(stringResource(R.string.err_no_file_selected))
-                            Spacer(Modifier.padding(8.dp))
-                            Button(onClick = { reopenPicker.launch(arrayOf("*/*")) }) {
-                                Text(stringResource(R.string.home_open_file))
+                        session.uri != null -> {
+                            ViewerUriHost(
+                                uri = session.uri,
+                                sessionKey = "uri_session_${session.id}",
+                                editorFontSizeSp = userPrefs.editorFontSizeSp,
+                                wrapLines = userPrefs.wrapLines,
+                                showLineNumbers = userPrefs.showLineNumbers,
+                                displayCallbacks = displayCallbacks,
+                                onBack = { finish() },
+                                onSystemBarsDarkOverride = { systemBarsDarkOverride = it },
+                                formatting = userPrefs.formatting
+                            )
+                        }
+                        else -> {
+                            LaunchedEffect(session.id) { systemBarsDarkOverride = null }
+                            Column(
+                                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(stringResource(R.string.err_no_file_selected))
+                                Spacer(Modifier.padding(8.dp))
+                                Button(onClick = { reopenPicker.launch(arrayOf("*/*")) }) {
+                                    Text(stringResource(R.string.home_open_file))
+                                }
                             }
                         }
                     }
@@ -193,7 +228,7 @@ class ViewerActivity : AppCompatActivity() {
 
     /**
      * 切换文档会话：先清空 ViewModelStore 立即释放旧文档 AST/Bitmap/文本内存，
-     * 再写入新的会话并驱动 Compose 按新 key 创建全新 ViewModel（彻底解决 recreate() 复用旧 VM 问题）。
+     * 再写入新的会话并驱动 Compose 按新 key 创建全新 ViewModel。
      */
     private fun switchSession(newSession: ViewerSession) {
         viewModelStore.clear()
@@ -206,14 +241,12 @@ class ViewerActivity : AppCompatActivity() {
     private fun resolveSessionFromIntent(intent: Intent?, sessionId: Int): ViewerSession {
         val targetUri = extractTargetUri(intent)
         if (targetUri != null) {
-            // URI 启动路径绝不消费 SamplePayloadHolder，避免误吞其他入口的待消费载荷
             return ViewerSession(id = sessionId, uri = targetUri, payload = null)
         }
         val payload = sharedTextPayload(intent) ?: SamplePayloadHolder.consume()
         return ViewerSession(id = sessionId, uri = null, payload = payload)
     }
 
-    /** 来自系统分享的纯文本（ACTION_SEND 且无 EXTRA_STREAM）；文件分享优先走 URI 路径。 */
     private fun sharedTextPayload(intent: Intent?): SamplePayloadHolder.SamplePayload? {
         if (intent?.action != Intent.ACTION_SEND) return null
         val hasStream = if (Build.VERSION.SDK_INT >= 33) {

@@ -6,25 +6,27 @@
     <title>FileWise - Privacy Policy</title>
     <style>
         :root {
-            --bg-color: #0f172a;
-            --surface-color: #1e293b;
-            --border-color: #334155;
-            --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --accent-color: #38bdf8;
-            --accent-glow: rgba(56, 189, 248, 0.15);
-            --success-color: #34d399;
+            --bg-color: #0e1117;
+            --surface-color: #161b22;
+            --border-color: #2b3342;
+            --text-primary: #e6edf7;
+            --text-secondary: #9aa7bd;
+            --accent-color: #a8bdff;
+            --accent-solid: #2b4acb;
+            --accent-glow: rgba(168, 189, 255, 0.14);
+            --success-color: #7ee787;
         }
         @media (prefers-color-scheme: light) {
             :root {
-                --bg-color: #f8fafc;
+                --bg-color: #f6f8fc;
                 --surface-color: #ffffff;
-                --border-color: #e2e8f0;
-                --text-primary: #0f172a;
-                --text-secondary: #64748b;
-                --accent-color: #0284c7;
-                --accent-glow: rgba(2, 132, 199, 0.1);
-                --success-color: #059669;
+                --border-color: #cfd6e3;
+                --text-primary: #131926;
+                --text-secondary: #4b5567;
+                --accent-color: #2b4acb;
+                --accent-solid: #2b4acb;
+                --accent-glow: rgba(43, 74, 203, 0.1);
+                --success-color: #166534;
             }
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -80,9 +82,9 @@
             transition: all 0.2s;
         }
         .lang-btn.active {
-            background: var(--accent-color);
+            background: var(--accent-solid);
             color: #ffffff;
-            border-color: var(--accent-color);
+            border-color: var(--accent-solid);
         }
         h2 {
             font-size: 19px;
@@ -159,10 +161,10 @@
             <h2>3. Local Storage, Backup Exclusion &amp; Preferences</h2>
             <p>FileWise stores minimal preferences locally in its private app sandbox via Android Jetpack Preferences DataStore:</p>
             <ul>
-                <li><strong>App &amp; Formatting Preferences:</strong> Display language, theme mode (Light/Dark/System), line number visibility, line wrapping, indentation style &amp; size, line endings (EOL), whitespace cleanup rules, brace style, JSON/SQL/XML formatting options, and format-on-save.</li>
+                <li><strong>App &amp; Formatting Preferences:</strong> Display language, theme mode (Light/Dark/System), dynamic color toggle, code font size, onboarding tip dismissal, line number visibility, line wrapping, indentation style &amp; size, line endings (EOL), whitespace cleanup rules, brace style, JSON/SQL/XML formatting options, and format-on-save.</li>
                 <li><strong>Recent Files History:</strong> Display names, URIs, file sizes, viewer types, and last-opened timestamps of up to 50 recently opened files so you can quickly reopen them.</li>
                 <li><strong>No Cloud Backup or Device Transfer:</strong> Both Android Auto Backup and Android 12+ device-to-device data transfers explicitly exclude all app data domains.</li>
-                <li><strong>Full User Control:</strong> You can clear all recent file history and release persisted URI permissions at any time in <em>Settings &gt; Privacy &amp; Storage &gt; Clear Recent Files</em>. Uninstalling the app deletes all stored preferences immediately.</li>
+                <li><strong>Full User Control:</strong> You can clear all recent file history and release persisted URI permissions at any time in <em>Settings &gt; Tips &amp; Privacy &gt; Clear Recent Files</em>. Uninstalling the app deletes all stored preferences immediately.</li>
             </ul>
 
             <h2>4. Permissions Disclosure</h2>
@@ -208,10 +210,10 @@
             <h2>3. 本地偏好数据、备份排除与一键清除</h2>
             <p>FileWise 仅通过 Android Jetpack Preferences DataStore 在本地私有沙盒存储基础偏好：</p>
             <ul>
-                <li><strong>应用与排版偏好：</strong> 显示语言、主题模式（浅色/深色/跟随系统）、行号显示、自动折行、缩进方式与宽度、换行符规范、空白清理、括号风格、JSON/SQL/XML 格式化选项及保存时自动格式化；</li>
+                <li><strong>应用与排版偏好：</strong> 显示语言、主题模式（浅色/深色/跟随系统）、动态取色开关、代码字号、引导提示关闭状态、行号显示、自动折行、缩进方式与宽度、换行符规范、空白清理、括号风格、JSON/SQL/XML 格式化选项及保存时自动格式化；</li>
                 <li><strong>最近文件列表：</strong> 最多记录 50 条最近打开文件的文件名、URI、文件大小、查看器类型与打开时间戳，仅供首页快捷重开；</li>
                 <li><strong>禁止云备份与设备迁移：</strong> 应用清单与 Android 12+ 数据提取规则已显式排除全部私有数据域，不会随云备份或换机迁移导出；</li>
-                <li><strong>用户自主掌控：</strong> 您可随时在 <em>设置 &gt; 隐私与存储 &gt; 清除最近记录</em> 中一键清空历史并释放持久化 URI 授权；卸载应用将立即清除全部本地数据。</li>
+                <li><strong>用户自主掌控：</strong> 您可随时在 <em>设置 &gt; 使用技巧与隐私 &gt; 清除最近记录</em> 中一键清空历史并释放持久化 URI 授权；卸载应用将立即清除全部本地数据。</li>
             </ul>
 
             <h2>4. 系统权限透明说明</h2>

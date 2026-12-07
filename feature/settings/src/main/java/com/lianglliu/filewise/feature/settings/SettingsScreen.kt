@@ -1,9 +1,11 @@
 package com.lianglliu.filewise.feature.settings
 
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -12,112 +14,75 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.lianglliu.filewise.core.designsystem.R
 import com.lianglliu.filewise.core.model.AppLanguage
-import com.lianglliu.filewise.core.model.FormattingPreferences
 import com.lianglliu.filewise.core.model.ThemeMode
 import com.lianglliu.filewise.core.model.UserPreferences
+import com.lianglliu.filewise.feature.settings.components.DefaultOpenerGuideSheet
 import com.lianglliu.filewise.feature.settings.components.SettingsConfirmDialog
-import com.lianglliu.filewise.feature.settings.components.SingleChoiceDialog
+import com.lianglliu.filewise.feature.settings.components.SingleChoiceBottomSheet
 import com.lianglliu.filewise.feature.settings.sections.aboutSection
 import com.lianglliu.filewise.feature.settings.sections.appearanceSection
-import com.lianglliu.filewise.feature.settings.sections.privacySection
-import com.lianglliu.filewise.feature.settings.sections.viewersSection
+import com.lianglliu.filewise.feature.settings.sections.readingSection
+import com.lianglliu.filewise.feature.settings.sections.tipsAndPrivacySection
+import kotlinx.coroutines.launch
 
 /**
- * Main Settings screen coordinating global preferences and multi-level viewer sub-settings.
+ * 扁平化后的根设置页（Level 1）：
+ * - Material 3 分组圆角卡片 + 内联主题分段选择 + 动态取色开关 + 实时代码字号步进器；
+ * - 将原 3 层设置精简为 2 层（根设置 -> 代码格式化规则），由宿主通过 Shared-Axis X + 预测性返回驱动跳转。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     userPreferences: UserPreferences,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetDynamicColor: (Boolean) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
+    onSetEditorFontSizeSp: (Int) -> Unit,
     onSetWrapLines: (Boolean) -> Unit,
-    onSetTabSize: (Int) -> Unit,
     onSetShowLineNumbers: (Boolean) -> Unit,
+    onOpenFormatting: () -> Unit,
     onClearRecentFiles: (onComplete: () -> Unit) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    onSetFormattingPreferences: (FormattingPreferences) -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
-    var currentSubScreen by rememberSaveable { mutableStateOf<String?>(null) }
-    val rootListState = rememberLazyListState()
-
-    // Multi-level sub-screen routing (preserving rootListState across sub-screen roundtrips)
-    when (currentSubScreen) {
-        "text_editor" -> {
-            BackHandler { currentSubScreen = null }
-            TextEditorSettingsScreen(
-                showLineNumbers = userPreferences.showLineNumbers,
-                onSetShowLineNumbers = onSetShowLineNumbers,
-                wrapLines = userPreferences.wrapLines,
-                onSetWrapLines = onSetWrapLines,
-                formatting = userPreferences.formatting,
-                onOpenFormatting = { currentSubScreen = "formatting" },
-                onBack = { currentSubScreen = null },
-                modifier = modifier
-            )
-            return
-        }
-        "formatting" -> {
-            BackHandler { currentSubScreen = "text_editor" }
-            FormattingSettingsScreen(
-                formatting = userPreferences.formatting,
-                onUpdateFormatting = { updated ->
-                    // setFormattingPreferences 内部已同步写入 KEY_TAB_SIZE，无需并发双写
-                    onSetFormattingPreferences(updated)
-                },
-                onBack = { currentSubScreen = "text_editor" },
-                modifier = modifier
-            )
-            return
-        }
-    }
-
-    var showClearDialog by rememberSaveable { mutableStateOf(false) }
-    var showThemeDialog by rememberSaveable { mutableStateOf(false) }
-    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    val recentClearedToast = stringResource(R.string.toast_recent_cleared)
+
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
+    var showGuideSheet by rememberSaveable { mutableStateOf(false) }
+
+    val recentClearedMsg = stringResource(R.string.toast_recent_cleared)
     val appVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty().ifBlank { "1.0.0" }
     }
 
-    if (showThemeDialog) {
-        SingleChoiceDialog(
-            title = stringResource(R.string.settings_theme),
-            options = listOf(
-                ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
-                ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
-                ThemeMode.DARK to stringResource(R.string.settings_theme_dark)
-            ),
-            selectedOption = userPreferences.themeMode,
-            onOptionSelected = {
-                onSetThemeMode(it)
-                showThemeDialog = false
-            },
-            onDismiss = { showThemeDialog = false }
-        )
-    }
-
-    if (showLanguageDialog) {
-        SingleChoiceDialog(
+    if (showLanguageSheet) {
+        SingleChoiceBottomSheet(
             title = stringResource(R.string.settings_language),
             options = listOf(
                 AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
@@ -127,10 +92,14 @@ fun SettingsScreen(
             selectedOption = userPreferences.language,
             onOptionSelected = {
                 onSetLanguage(it)
-                showLanguageDialog = false
+                showLanguageSheet = false
             },
-            onDismiss = { showLanguageDialog = false }
+            onDismiss = { showLanguageSheet = false }
         )
+    }
+
+    if (showGuideSheet) {
+        DefaultOpenerGuideSheet(onDismiss = { showGuideSheet = false })
     }
 
     if (showClearDialog) {
@@ -142,7 +111,10 @@ fun SettingsScreen(
             onConfirm = {
                 showClearDialog = false
                 onClearRecentFiles {
-                    Toast.makeText(context, recentClearedToast, Toast.LENGTH_SHORT).show()
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(recentClearedMsg)
+                    }
                 }
             },
             onDismiss = { showClearDialog = false }
@@ -150,6 +122,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
@@ -165,29 +138,44 @@ fun SettingsScreen(
         },
         modifier = modifier
     ) { innerPadding ->
-        LazyColumn(
-            state = rootListState,
+        Box(
+            contentAlignment = Alignment.TopCenter,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            appearanceSection(
-                themeMode = userPreferences.themeMode,
-                language = userPreferences.language,
-                onOpenThemeDialog = { showThemeDialog = true },
-                onOpenLanguageDialog = { showLanguageDialog = true }
-            )
-            viewersSection(
-                userPreferences = userPreferences,
-                onOpenTextSettings = { currentSubScreen = "text_editor" }
-            )
-            privacySection(
-                onOpenClearDialog = { showClearDialog = true }
-            )
-            aboutSection(
-                versionName = appVersionName,
-                uriHandler = uriHandler
-            )
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .widthIn(max = 720.dp)
+                    .fillMaxSize()
+            ) {
+                appearanceSection(
+                    themeMode = userPreferences.themeMode,
+                    dynamicColor = userPreferences.dynamicColor,
+                    language = userPreferences.language,
+                    onSetThemeMode = onSetThemeMode,
+                    onSetDynamicColor = onSetDynamicColor,
+                    onOpenLanguageSheet = { showLanguageSheet = true }
+                )
+                readingSection(
+                    userPreferences = userPreferences,
+                    onSetEditorFontSizeSp = onSetEditorFontSizeSp,
+                    onSetShowLineNumbers = onSetShowLineNumbers,
+                    onSetWrapLines = onSetWrapLines,
+                    onOpenFormatting = onOpenFormatting
+                )
+                tipsAndPrivacySection(
+                    onOpenDefaultOpenerGuide = { showGuideSheet = true },
+                    onOpenClearDialog = { showClearDialog = true }
+                )
+                aboutSection(
+                    versionName = appVersionName,
+                    uriHandler = uriHandler
+                )
+            }
         }
     }
 }

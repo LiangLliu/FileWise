@@ -15,13 +15,25 @@ import java.io.InputStream
  */
 object BitmapLoader {
 
+    data class LoadedBitmap(
+        val bitmap: Bitmap,
+        val originalWidth: Int,
+        val originalHeight: Int
+    )
+
     class ImageTooLargeException(val width: Int, val height: Int, val maxRejectPixels: Long) : Exception()
 
     suspend fun load(
         openStream: suspend () -> InputStream?,
         maxRejectPixels: Long,
         maxDecodePixels: Long
-    ): Bitmap? {
+    ): Bitmap? = loadWithMeta(openStream, maxRejectPixels, maxDecodePixels)?.bitmap
+
+    suspend fun loadWithMeta(
+        openStream: suspend () -> InputStream?,
+        maxRejectPixels: Long,
+        maxDecodePixels: Long
+    ): LoadedBitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val probeStream = openStream() ?: return null
         val orientation: Int
@@ -48,7 +60,15 @@ object BitmapLoader {
         val decoded = decodeStream.use { input -> BitmapFactory.decodeStream(input, null, options) }
             ?: return null
 
-        return applyExifOrientation(decoded, orientation)
+        val oriented = applyExifOrientation(decoded, orientation)
+        val swapped = orientation in 5..8
+        val origW = if (swapped) bounds.outHeight else bounds.outWidth
+        val origH = if (swapped) bounds.outWidth else bounds.outHeight
+        return LoadedBitmap(
+            bitmap = oriented,
+            originalWidth = origW,
+            originalHeight = origH
+        )
     }
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {

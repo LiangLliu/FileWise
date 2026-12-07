@@ -17,7 +17,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FileWise.Starting"
         android:localeConfig="@xml/locales_config"
-        tools:targetApi="33">
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="34">
 
         <!-- 主入口：最近文件列表、从剪贴板解析、SAF 文件选择 -->
         <activity

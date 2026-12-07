@@ -2,6 +2,7 @@ package com.lianglliu.filewise.core.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.lianglliu.filewise.core.common.DispatcherProvider
 import com.lianglliu.filewise.core.data.settings.DefaultUserPreferencesRepository
@@ -47,10 +48,34 @@ class UserPreferencesRepositoryTest {
 
         val prefs = repo.userPreferences.first()
         assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
+        assertTrue(prefs.dynamicColor)
         assertEquals(AppLanguage.SYSTEM, prefs.language)
+        assertEquals(13, prefs.editorFontSizeSp)
         assertTrue(prefs.wrapLines)
         assertEquals(2, prefs.tabSize)
         assertTrue(prefs.showLineNumbers)
+        assertFalse(prefs.homeGuideDismissed)
+    }
+
+    @Test
+    fun setDisplayAndGuidePreferences_persistAndClampCorrectly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(this, dispatcher)
+
+        repo.setDynamicColor(false)
+        assertFalse(repo.userPreferences.first().dynamicColor)
+
+        repo.setEditorFontSizeSp(16)
+        assertEquals(16, repo.userPreferences.first().editorFontSizeSp)
+
+        repo.setEditorFontSizeSp(99)
+        assertEquals(18, repo.userPreferences.first().editorFontSizeSp)
+
+        repo.setEditorFontSizeSp(4)
+        assertEquals(11, repo.userPreferences.first().editorFontSizeSp)
+
+        repo.setHomeGuideDismissed(true)
+        assertTrue(repo.userPreferences.first().homeGuideDismissed)
     }
 
     @Test
@@ -133,10 +158,16 @@ class UserPreferencesRepositoryTest {
             override val main = dispatcher
         }
 
-        // Manually write unrecognized enum values into dataStore
+        // Manually write unrecognized enum values and out-of-range numeric values into dataStore
         dataStore.edit { prefs ->
             prefs[stringPreferencesKey("pref_theme_mode")] = "NON_EXISTENT_MODE"
             prefs[stringPreferencesKey("pref_language")] = "NON_EXISTENT_LANG"
+            prefs[stringPreferencesKey("pref_format_indent_style")] = "BAD_INDENT"
+            prefs[stringPreferencesKey("pref_format_end_of_line")] = "BAD_EOL"
+            prefs[stringPreferencesKey("pref_format_brace_style")] = "BAD_BRACE"
+            prefs[stringPreferencesKey("pref_format_sql_keyword_case")] = "BAD_SQL"
+            prefs[intPreferencesKey("pref_editor_font_size_sp")] = 999
+            prefs[intPreferencesKey("pref_tab_size")] = -5
         }
 
         val repo = DefaultUserPreferencesRepository(dataStore, testDispatchers)
@@ -144,6 +175,27 @@ class UserPreferencesRepositoryTest {
 
         assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
         assertEquals(AppLanguage.SYSTEM, prefs.language)
+        assertEquals(com.lianglliu.filewise.core.model.IndentStyle.SPACES, prefs.formatting.indentStyle)
+        assertEquals(com.lianglliu.filewise.core.model.EndOfLine.LF, prefs.formatting.endOfLine)
+        assertEquals(com.lianglliu.filewise.core.model.BraceStyle.SAME_LINE, prefs.formatting.braceStyle)
+        assertEquals(com.lianglliu.filewise.core.model.SqlKeywordCase.UPPERCASE, prefs.formatting.sqlKeywordCase)
+        assertEquals(18, prefs.editorFontSizeSp)
+        assertEquals(1, prefs.tabSize)
+        assertEquals(1, prefs.formatting.tabSize)
+    }
+
+    @Test
+    fun updateFormattingPreferences_appliesAtomicTransformsWithoutClobbering() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(this, dispatcher)
+
+        repo.updateFormattingPreferences { it.copy(sortJsonKeys = true) }
+        repo.updateFormattingPreferences { it.copy(formatOnSave = true, tabSize = 99) }
+
+        val formatting = repo.userPreferences.first().formatting
+        assertTrue(formatting.sortJsonKeys)
+        assertTrue(formatting.formatOnSave)
+        assertEquals(8, formatting.tabSize)
     }
 
     @Test

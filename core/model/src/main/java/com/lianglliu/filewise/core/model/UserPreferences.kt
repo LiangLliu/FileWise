@@ -51,10 +51,19 @@ data class FormattingPreferences(
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
     val language: AppLanguage = AppLanguage.SYSTEM,
+    val editorFontSizeSp: Int = DEFAULT_EDITOR_FONT_SIZE_SP,
     val wrapLines: Boolean = true,
     val tabSize: Int = 2,
     val showLineNumbers: Boolean = true,
+    val homeGuideDismissed: Boolean = false,
     val formatting: FormattingPreferences = FormattingPreferences(tabSize = tabSize)
-)
-
+) {
+    companion object {
+        const val MIN_EDITOR_FONT_SIZE_SP = 11
+        const val MAX_EDITOR_FONT_SIZE_SP = 18
+        const val DEFAULT_EDITOR_FONT_SIZE_SP = 13
+        val EDITOR_FONT_SIZE_STOPS = listOf(11, 12, 13, 14, 16, 18)
+    }
+}

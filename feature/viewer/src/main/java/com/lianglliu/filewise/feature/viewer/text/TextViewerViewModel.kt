@@ -10,6 +10,8 @@ import com.lianglliu.filewise.core.common.FwResult
 import com.lianglliu.filewise.core.data.file.FileRepository
 import com.lianglliu.filewise.core.domain.charset.CharsetDetector
 import com.lianglliu.filewise.core.domain.format.TextFormatHelper
+import com.lianglliu.filewise.core.domain.highlight.LineSyntaxTokenizer
+import com.lianglliu.filewise.core.domain.highlight.SyntaxLanguage
 import com.lianglliu.filewise.core.domain.io.LineAnchor
 import com.lianglliu.filewise.core.domain.io.LineIndexer
 import com.lianglliu.filewise.core.domain.io.TextWindowReader
@@ -77,14 +79,18 @@ sealed interface TextViewerUiState {
         val previewContent: String? = null,
         val previewTooLarge: Boolean = false,
         val isTruncatedByReadCap: Boolean = false,
-        val readHardCapBytes: Long = Limits.DEFAULT.readHardCap
+        val readHardCapBytes: Long = Limits.DEFAULT.readHardCap,
+        val isFormattable: Boolean = false,
+        val syntaxLanguage: SyntaxLanguage = SyntaxLanguage.PLAIN
     ) : TextViewerUiState
 
     data class Editing(
         val title: String,
         val text: String,
         val isSaving: Boolean = false,
-        val isDirty: Boolean = false
+        val isDirty: Boolean = false,
+        val isFormattable: Boolean = false,
+        val editRevision: Int = 0
     ) : TextViewerUiState
 
     data class Error(val error: FwError) : TextViewerUiState
@@ -139,6 +145,10 @@ class TextViewerViewModel(
     private val _uiState = MutableStateFlow<TextViewerUiState>(TextViewerUiState.Loading)
     val uiState: StateFlow<TextViewerUiState> = _uiState.asStateFlow()
 
+    private val _loadedPages = MutableStateFlow<Map<Int, List<String>>>(emptyMap())
+    /** 视口内已加载的 512 行分页快照（上限 PAGE_CACHE_PAGES=9 页），驱动按行虚拟化 LazyColumn 精确跳转。 */
+    val loadedPages: StateFlow<Map<Int, List<String>>> = _loadedPages.asStateFlow()
+
     private val windowReader = TextWindowReader(dispatcher = dispatchers.io)
     private val streamSearcher = StreamTextSearcher(windowReader, dispatcher = dispatchers.io)
     private val lineSearcher = TextSearcher()
@@ -156,11 +166,15 @@ class TextViewerViewModel(
     private var totalBytes: Long = 0L
     private var truncatedByReadCap: Boolean = false
     private var lastSearchQuery: String = ""
+    private var lastSearchIgnoreCase: Boolean = true
     private var searchJob: Job? = null
     private var lastProgressEmitMs: Long = 0L
     private var dataRevision: Int = 0
     private var userSpecialModePreference: Boolean? = null
+    private var cachedPreviewContent: String? = null
+    private var detectedSyntaxLanguage: SyntaxLanguage = LineSyntaxTokenizer.detectLanguage(initialTitle)
     private var editOriginalText: String = ""
+    private var editRevisionCounter: Int = 0
     private var formattedForPendingSaveAs: Boolean = false
     private val editMutex = Mutex()
 
@@ -198,7 +212,13 @@ class TextViewerViewModel(
             totalLines = lines.size
             totalBytes = byteCount
             title = initialTitle
+            cachedPreviewContent = text
+            detectedSyntaxLanguage = LineSyntaxTokenizer.detectLanguage(
+                fileName = title,
+                contentSample = lines.take(4).joinToString("\n")
+            )
             publishReady()
+            ensurePages(0)
         }
     }
 
@@ -236,6 +256,7 @@ class TextViewerViewModel(
             synchronized(pageLock) {
                 if (dataRevision == requestRevision) {
                     pageCache[page] = lines
+                    _loadedPages.value = pageCache.toMap()
                 }
             }
             lines
@@ -253,12 +274,25 @@ class TextViewerViewModel(
             pageCache.clear()
             inFlightPages.values.forEach { it.cancel() }
             inFlightPages.clear()
+            _loadedPages.value = emptyMap()
         }
     }
 
     /** 视口翻页时预取邻近页，滚动无感加载。 */
     fun ensurePages(centerPage: Int) {
         val count = pageCount
+        memoryLines?.let { lines ->
+            val snapshot = LinkedHashMap<Int, List<String>>()
+            for (p in (centerPage - 1)..(centerPage + 2)) {
+                if (p < 0 || p >= count) continue
+                val from = p * PAGE_LINES
+                if (from < lines.size) {
+                    snapshot[p] = lines.subList(from, minOf(from + PAGE_LINES, lines.size))
+                }
+            }
+            _loadedPages.value = snapshot
+            return
+        }
         for (p in (centerPage - 1)..(centerPage + 2)) {
             if (p < 0 || p >= count) continue
             viewModelScope.launch {
@@ -274,7 +308,7 @@ class TextViewerViewModel(
 
     private suspend fun loadPageFromDisk(page: Int): List<String> {
         val target = activeUri ?: throw IOException("No active URI")
-        val window = windowReader.readWindow(
+        return windowReader.readLinesPage(
             openStream = {
                 when (val res = fileRepository.openStream(target)) {
                     is FwResult.Success -> res.data
@@ -286,7 +320,6 @@ class TextViewerViewModel(
             startLine = page * PAGE_LINES,
             maxLines = PAGE_LINES
         )
-        return window.lines
     }
 
     // --------------------------------------------------------------- indexing
@@ -319,13 +352,19 @@ class TextViewerViewModel(
             }
 
             detectedCharset = withContext(dispatchers.default) { charsetDetector.detect(header) }
+            val headerSample = withContext(dispatchers.default) {
+                runCatching { String(header, detectedCharset) }.getOrNull()
+            }
+            detectedSyntaxLanguage = LineSyntaxTokenizer.detectLanguage(
+                fileName = descriptor.displayName,
+                contentSample = headerSample?.take(1024).orEmpty()
+            )
 
             if (!skipSecurityScan) {
                 val securityScan = withContext(dispatchers.default) {
-                    val sampleText = runCatching { String(header, detectedCharset) }.getOrNull()
                     securityScanner.scan(
                         headerBytes = header,
-                        textSample = sampleText,
+                        textSample = headerSample,
                         fileName = descriptor.displayName
                     )
                 }
@@ -344,6 +383,7 @@ class TextViewerViewModel(
         val target = activeUri ?: return
         val savedQuery = if (restoreQuery) lastSearchQuery else ""
         indexCharset = charset
+        cachedPreviewContent = null
         cancelSearch()
         invalidatePages()
         _uiState.value = TextViewerUiState.Indexing(title, 0, declaredBytes, 0)
@@ -397,8 +437,9 @@ class TextViewerViewModel(
         truncatedByReadCap = result.isTruncated
         synchronized(pageLock) { dataRevision++ }
         publishReady()
+        ensurePages(0)
         if (savedQuery.isNotBlank()) {
-            search(savedQuery)
+            search(savedQuery, ignoreCase = lastSearchIgnoreCase)
         }
     }
 
@@ -422,6 +463,7 @@ class TextViewerViewModel(
         }
         if (newOverride == overrideCharset) return
         overrideCharset = newOverride
+        cachedPreviewContent = null
         val pendingQuery = lastSearchQuery
         cancelSearch()
         invalidatePages()
@@ -433,15 +475,17 @@ class TextViewerViewModel(
             indexCharset = newEffective
             synchronized(pageLock) { dataRevision++ }
             publishReady(reloadPreview = true)
-            if (pendingQuery.isNotBlank()) search(pendingQuery)
+            ensurePages(0)
+            if (pendingQuery.isNotBlank()) search(pendingQuery, ignoreCase = lastSearchIgnoreCase)
         }
     }
 
     // ----------------------------------------------------------------- search
 
-    fun search(query: String) {
+    fun search(query: String, ignoreCase: Boolean = true) {
         cancelSearch()
         lastSearchQuery = query
+        lastSearchIgnoreCase = ignoreCase
         if (query.isBlank()) {
             updateReady { it.copy(search = SearchState.Idle) }
             return
@@ -455,7 +499,7 @@ class TextViewerViewModel(
         }
         searchJob = viewModelScope.launch {
             val result = withContext(dispatchers.default) {
-                if (memoryLines != null) searchMemoryLines(query) else searchStream(query)
+                if (memoryLines != null) searchMemoryLines(query, ignoreCase) else searchStream(query, ignoreCase)
             }
             if (!currentCoroutineContext().isActive) return@launch
             updateReady {
@@ -479,13 +523,13 @@ class TextViewerViewModel(
             val cap = minOf(limits.textFullLoadMax, SAFE_IPC_TEXT_MAX_BYTES)
             if (memoryText != null) {
                 val mem = memoryText!!
-                if (mem.length.toLong() > cap) onFailure() else onSuccess(mem)
+                if (mem.length.toLong() * 2L > cap) onFailure() else onSuccess(mem)
                 return@launch
             }
             val target = activeUri ?: run { onFailure(); return@launch }
             when (val r = fileRepository.readFullText(target, cap, effectiveCharset)) {
                 is FwResult.Success -> {
-                    if (r.data.length.toLong() > cap) onFailure() else onSuccess(r.data)
+                    if (r.data.length.toLong() * 2L > cap) onFailure() else onSuccess(r.data)
                 }
                 is FwResult.Failure -> onFailure()
             }
@@ -506,14 +550,14 @@ class TextViewerViewModel(
         searchJob = null
     }
 
-    private suspend fun searchMemoryLines(query: String): StreamSearchResult {
+    private suspend fun searchMemoryLines(query: String, ignoreCase: Boolean): StreamSearchResult {
         val matches = mutableListOf<Int>()
         var total = 0
         var truncated = false
         val lines = memoryLines ?: return StreamSearchResult(emptyList(), 0, false, 0)
         for ((i, line) in lines.withIndex()) {
             coroutineContext.ensureActive()
-            val hits = lineSearcher.search(line, query, ignoreCase = true)
+            val hits = lineSearcher.search(line, query, ignoreCase = ignoreCase)
             if (hits.isNotEmpty()) {
                 total += hits.size
                 if (matches.size < Limits.SEARCH_MAX_MATCHES) {
@@ -529,7 +573,7 @@ class TextViewerViewModel(
         return StreamSearchResult(matches, total, isTruncated = truncated, scannedLines = lines.size)
     }
 
-    private suspend fun searchStream(query: String): StreamSearchResult {
+    private suspend fun searchStream(query: String, ignoreCase: Boolean): StreamSearchResult {
         val target = activeUri ?: return StreamSearchResult(emptyList(), 0, false, 0)
         val context = currentCoroutineContext()
         return streamSearcher.search(
@@ -538,6 +582,7 @@ class TextViewerViewModel(
             charset = effectiveCharset,
             totalLines = totalLines,
             query = query,
+            ignoreCase = ignoreCase,
             checkCancelled = { context.ensureActive() },
             onProgress = { scanned, matches ->
                 updateReady { it.copy(search = SearchState.Searching(scanned, matches)) }
@@ -549,9 +594,18 @@ class TextViewerViewModel(
 
     fun startEdit() {
         formattedForPendingSaveAs = false
+        val formattable = isCodeFormattable(title)
         if (memoryText != null) {
             editOriginalText = memoryText!!
-            _uiState.value = TextViewerUiState.Editing(title, memoryText!!, isSaving = false, isDirty = false)
+            editRevisionCounter++
+            _uiState.value = TextViewerUiState.Editing(
+                title = title,
+                text = memoryText!!,
+                isSaving = false,
+                isDirty = false,
+                isFormattable = formattable,
+                editRevision = editRevisionCounter
+            )
             return
         }
         val target = activeUri ?: return
@@ -559,7 +613,15 @@ class TextViewerViewModel(
             when (val result = fileRepository.readFullText(target, limits.textFullLoadMax, effectiveCharset)) {
                 is FwResult.Success -> {
                     editOriginalText = result.data
-                    _uiState.value = TextViewerUiState.Editing(title, result.data, isSaving = false, isDirty = false)
+                    editRevisionCounter++
+                    _uiState.value = TextViewerUiState.Editing(
+                        title = title,
+                        text = result.data,
+                        isSaving = false,
+                        isDirty = false,
+                        isFormattable = formattable,
+                        editRevision = editRevisionCounter
+                    )
                 }
                 is FwResult.Failure -> _uiState.value = TextViewerUiState.Error(result.error)
             }
@@ -576,6 +638,7 @@ class TextViewerViewModel(
     }
 
     fun cancelEdit() {
+        if ((_uiState.value as? TextViewerUiState.Editing)?.isSaving == true) return
         formattedForPendingSaveAs = false
         publishReady(reloadPreview = false)
     }
@@ -590,9 +653,14 @@ class TextViewerViewModel(
                 val formatted = withContext(dispatchers.default) {
                     TextFormatHelper.format(snapshot, title, formatting)
                 }
+                editRevisionCounter++
                 _uiState.update { state ->
                     if (state is TextViewerUiState.Editing && state.text == snapshot) {
-                        state.copy(text = formatted, isDirty = formatted != editOriginalText)
+                        state.copy(
+                            text = formatted,
+                            isDirty = formatted != editOriginalText,
+                            editRevision = editRevisionCounter
+                        )
                     } else state
                 }
             }
@@ -605,7 +673,7 @@ class TextViewerViewModel(
 
     fun minifyEdit() {
         val current = _uiState.value as? TextViewerUiState.Editing ?: return
-        if (current.isSaving) return
+        if (current.isSaving || !current.isFormattable) return
         viewModelScope.launch {
             editMutex.withLock {
                 val active = _uiState.value as? TextViewerUiState.Editing ?: return@withLock
@@ -613,9 +681,14 @@ class TextViewerViewModel(
                 val minified = withContext(dispatchers.default) {
                     TextFormatHelper.minify(snapshot, title)
                 }
+                editRevisionCounter++
                 _uiState.update { state ->
                     if (state is TextViewerUiState.Editing && state.text == snapshot) {
-                        state.copy(text = minified, isDirty = minified != editOriginalText)
+                        state.copy(
+                            text = minified,
+                            isDirty = minified != editOriginalText,
+                            editRevision = editRevisionCounter
+                        )
                     } else state
                 }
             }
@@ -623,6 +696,7 @@ class TextViewerViewModel(
     }
 
     fun formatReady(formatting: FormattingPreferences) {
+        val formattable = isCodeFormattable(title)
         if (memoryText != null) {
             val raw = memoryText!!
             viewModelScope.launch {
@@ -630,11 +704,14 @@ class TextViewerViewModel(
                     TextFormatHelper.format(raw, title, formatting)
                 }
                 editOriginalText = raw
+                editRevisionCounter++
                 _uiState.value = TextViewerUiState.Editing(
                     title = title,
                     text = formatted,
                     isSaving = false,
-                    isDirty = formatted != raw
+                    isDirty = formatted != raw,
+                    isFormattable = formattable,
+                    editRevision = editRevisionCounter
                 )
             }
             return
@@ -647,11 +724,14 @@ class TextViewerViewModel(
                         TextFormatHelper.format(result.data, title, formatting)
                     }
                     editOriginalText = result.data
+                    editRevisionCounter++
                     _uiState.value = TextViewerUiState.Editing(
                         title = title,
                         text = formatted,
                         isSaving = false,
-                        isDirty = formatted != result.data
+                        isDirty = formatted != result.data,
+                        isFormattable = formattable,
+                        editRevision = editRevisionCounter
                     )
                 }
                 is FwResult.Failure -> _uiState.value = TextViewerUiState.Error(result.error)
@@ -664,6 +744,8 @@ class TextViewerViewModel(
     }
 
     fun minifyReady() {
+        val formattable = isCodeFormattable(title)
+        if (!formattable) return
         if (memoryText != null) {
             val raw = memoryText!!
             viewModelScope.launch {
@@ -671,11 +753,14 @@ class TextViewerViewModel(
                     TextFormatHelper.minify(raw, title)
                 }
                 editOriginalText = raw
+                editRevisionCounter++
                 _uiState.value = TextViewerUiState.Editing(
                     title = title,
                     text = minified,
                     isSaving = false,
-                    isDirty = minified != raw
+                    isDirty = minified != raw,
+                    isFormattable = true,
+                    editRevision = editRevisionCounter
                 )
             }
             return
@@ -688,11 +773,14 @@ class TextViewerViewModel(
                         TextFormatHelper.minify(result.data, title)
                     }
                     editOriginalText = result.data
+                    editRevisionCounter++
                     _uiState.value = TextViewerUiState.Editing(
                         title = title,
                         text = minified,
                         isSaving = false,
-                        isDirty = minified != result.data
+                        isDirty = minified != result.data,
+                        isFormattable = true,
+                        editRevision = editRevisionCounter
                     )
                 }
                 is FwResult.Failure -> _uiState.value = TextViewerUiState.Error(result.error)
@@ -712,17 +800,22 @@ class TextViewerViewModel(
 
     private fun loadPreviewContent() {
         if (memoryText != null) {
+            cachedPreviewContent = memoryText
             updateReady { it.copy(previewContent = memoryText, previewTooLarge = false) }
             return
         }
         val target = activeUri ?: return
         viewModelScope.launch {
             when (val result = fileRepository.readFullText(target, limits.textFullLoadMax, effectiveCharset)) {
-                is FwResult.Success -> updateReady {
-                    it.copy(previewContent = result.data, previewTooLarge = false)
+                is FwResult.Success -> {
+                    cachedPreviewContent = result.data
+                    updateReady {
+                        it.copy(previewContent = result.data, previewTooLarge = false)
+                    }
                 }
                 is FwResult.Failure -> {
                     // 文件过大无法加载富文本预览时，降级到流式纯文本并标记提示横幅
+                    cachedPreviewContent = null
                     updateReady {
                         it.copy(
                             isSpecialModeActive = false,
@@ -771,8 +864,17 @@ class TextViewerViewModel(
             when (val result = fileRepository.saveText(target, textToSave, effectiveCharset)) {
                 is FwResult.Success -> {
                     editOriginalText = textToSave
+                    cachedPreviewContent = textToSave
                     formattedForPendingSaveAs = false
-                    _uiState.value = TextViewerUiState.Editing(title, textToSave, isSaving = false, isDirty = false)
+                    // 保持 isSaving=true 直至 indexFile 完成状态切换，避免中间窗口接受用户输入后被重建索引覆盖
+                    _uiState.value = TextViewerUiState.Editing(
+                        title = title,
+                        text = textToSave,
+                        isSaving = true,
+                        isDirty = false,
+                        isFormattable = current.isFormattable,
+                        editRevision = ++editRevisionCounter
+                    )
                     onSuccess()
                     // 用户刚保存的合法编辑不再误触发安全扫描拦截
                     indexFile(skipSecurityScan = true)
@@ -784,7 +886,9 @@ class TextViewerViewModel(
                             title = title,
                             text = textToSave,
                             isSaving = false,
-                            isDirty = textToSave != editOriginalText
+                            isDirty = textToSave != editOriginalText,
+                            isFormattable = current.isFormattable,
+                            editRevision = if (shouldFormat) ++editRevisionCounter else current.editRevision
                         )
                         onNeedSaveAs()
                     } else {
@@ -792,7 +896,9 @@ class TextViewerViewModel(
                             title = title,
                             text = textToSave,
                             isSaving = false,
-                            isDirty = textToSave != editOriginalText
+                            isDirty = textToSave != editOriginalText,
+                            isFormattable = current.isFormattable,
+                            editRevision = if (shouldFormat) ++editRevisionCounter else current.editRevision
                         )
                         onFailure(result.error)
                     }
@@ -808,56 +914,94 @@ class TextViewerViewModel(
         onSuccess: () -> Unit = {},
         onFailure: (FwError) -> Unit = {}
     ) {
-        val current = _uiState.value as? TextViewerUiState.Editing ?: return
-        if (current.isSaving) return
-        viewModelScope.launch {
-            _uiState.update { state ->
-                if (state is TextViewerUiState.Editing) state.copy(isSaving = true) else state
-            }
-            val shouldFormat = formatting != null && formatting.formatOnSave && !formattedForPendingSaveAs
-            val textToSave = if (shouldFormat) {
-                withContext(dispatchers.default) {
-                    TextFormatHelper.format(current.text, title, formatting)
+        val stateSnapshot = _uiState.value
+        if (stateSnapshot is TextViewerUiState.Editing) {
+            if (stateSnapshot.isSaving) return
+            viewModelScope.launch {
+                _uiState.update { state ->
+                    if (state is TextViewerUiState.Editing) state.copy(isSaving = true) else state
                 }
-            } else {
-                current.text
-            }
-            when (val result = fileRepository.saveText(newUri, textToSave, effectiveCharset)) {
-                is FwResult.Success -> {
-                    activeUri = newUri
-                    memoryText = null
-                    memoryLines = null
-                    editOriginalText = textToSave
-                    formattedForPendingSaveAs = false
-                    val finalTitle = newTitle ?: try {
-                        fileRepository.getDescriptor(newUri).displayName
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        newUri.lastPathSegment ?: title
+                val shouldFormat = formatting != null && formatting.formatOnSave && !formattedForPendingSaveAs
+                val textToSave = if (shouldFormat) {
+                    withContext(dispatchers.default) {
+                        TextFormatHelper.format(stateSnapshot.text, title, formatting)
                     }
-                    title = finalTitle
-                    _uiState.value = TextViewerUiState.Editing(title, textToSave, isSaving = false, isDirty = false)
-                    onSuccess()
-                    indexFile(skipSecurityScan = true)
+                } else {
+                    stateSnapshot.text
                 }
-                is FwResult.Failure -> {
-                    _uiState.value = TextViewerUiState.Editing(
-                        title = title,
-                        text = textToSave,
-                        isSaving = false,
-                        isDirty = textToSave != editOriginalText
-                    )
-                    onFailure(result.error)
+                when (val result = fileRepository.saveText(newUri, textToSave, effectiveCharset)) {
+                    is FwResult.Success -> {
+                        activeUri = newUri
+                        memoryText = null
+                        memoryLines = null
+                        editOriginalText = textToSave
+                        cachedPreviewContent = textToSave
+                        formattedForPendingSaveAs = false
+                        val finalTitle = newTitle ?: try {
+                            fileRepository.getDescriptor(newUri).displayName
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            newUri.lastPathSegment ?: title
+                        }
+                        title = finalTitle
+                        _uiState.value = TextViewerUiState.Editing(
+                            title = title,
+                            text = textToSave,
+                            isSaving = true,
+                            isDirty = false,
+                            isFormattable = isCodeFormattable(title),
+                            editRevision = ++editRevisionCounter
+                        )
+                        onSuccess()
+                        indexFile(skipSecurityScan = true)
+                    }
+                    is FwResult.Failure -> {
+                        _uiState.value = TextViewerUiState.Editing(
+                            title = title,
+                            text = textToSave,
+                            isSaving = false,
+                            isDirty = textToSave != editOriginalText,
+                            isFormattable = stateSnapshot.isFormattable,
+                            editRevision = if (shouldFormat) ++editRevisionCounter else stateSnapshot.editRevision
+                        )
+                        onFailure(result.error)
+                    }
                 }
+            }
+            return
+        }
+
+        // 浏览态主动「另存为」导出
+        if (stateSnapshot !is TextViewerUiState.Ready) return
+        viewModelScope.launch {
+            val content = if (memoryText != null) {
+                memoryText!!
+            } else {
+                val src = activeUri ?: run { onFailure(FwError.NotFound()); return@launch }
+                when (val r = fileRepository.readFullText(src, limits.textFullLoadMax, effectiveCharset)) {
+                    is FwResult.Success -> r.data
+                    is FwResult.Failure -> {
+                        onFailure(r.error)
+                        return@launch
+                    }
+                }
+            }
+            when (val res = fileRepository.saveText(newUri, content, effectiveCharset)) {
+                is FwResult.Success -> onSuccess()
+                is FwResult.Failure -> onFailure(res.error)
             }
         }
     }
 
     // ---------------------------------------------------------------- helpers
 
+    private fun isCodeFormattable(fileName: String): Boolean {
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return ext in FORMATTABLE_EXTENSIONS
+    }
+
     private fun publishReady(reloadPreview: Boolean = true) {
-        val prevReady = _uiState.value as? TextViewerUiState.Ready
         val specialMode = computeSpecialMode(title)
         val previewExceedsLimit = memoryText == null && totalBytes > limits.textFullLoadMax
         val initialSpecialActive = when {
@@ -866,7 +1010,11 @@ class TextViewerViewModel(
             userSpecialModePreference != null -> userSpecialModePreference!!
             else -> true
         }
-        val existingPreview = if (!reloadPreview) prevReady?.previewContent else memoryText
+        val existingPreview = when {
+            memoryText != null -> memoryText
+            !reloadPreview -> cachedPreviewContent
+            else -> null
+        }
         _uiState.value = TextViewerUiState.Ready(
             title = title,
             totalLines = totalLines,
@@ -883,7 +1031,9 @@ class TextViewerViewModel(
             previewContent = existingPreview,
             previewTooLarge = specialMode != SpecialViewMode.NONE && previewExceedsLimit,
             isTruncatedByReadCap = truncatedByReadCap,
-            readHardCapBytes = limits.readHardCap
+            readHardCapBytes = limits.readHardCap,
+            isFormattable = isCodeFormattable(title),
+            syntaxLanguage = detectedSyntaxLanguage
         )
         if (initialSpecialActive && existingPreview == null && memoryText == null && activeUri != null) {
             loadPreviewContent()
@@ -899,6 +1049,12 @@ class TextViewerViewModel(
     companion object {
         val PAGE_LINES = Limits.LINE_INDEX_ANCHOR_STEP
         val CHARSET_OPTIONS = listOf("UTF-8", "GB18030", "Big5", "Shift_JIS", "UTF-16LE", "UTF-16BE")
+        private val FORMATTABLE_EXTENSIONS = setOf(
+            "json", "jsonc", "geojson", "xml", "html", "htm", "xhtml", "svg", "plist", "pom",
+            "sql", "kt", "kts", "java", "c", "cpp", "cc", "h", "hpp", "cs",
+            "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "css", "scss", "less",
+            "go", "rs", "php", "dart", "swift", "gradle", "groovy"
+        )
         private const val CHARSET_PROBE_BYTES = 16 * 1024
         const val SAFE_IPC_TEXT_MAX_BYTES = 256L * 1024L
 

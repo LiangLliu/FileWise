@@ -499,4 +499,43 @@ class TextViewerViewModelTest {
         assertTrue(saved)
         assertEquals(formattedOnce, repo.content)
     }
+
+    @Test
+    fun cancelEdit_onMemoryMarkdownPreservesPreviewContentAndProtectsPythonFromMinify() = runTest {
+        val md = "# Heading\n\nBody"
+        val mdVm = TextViewerViewModel(
+            uri = null,
+            initialText = md,
+            initialTitle = "doc.md",
+            fileRepository = FakeTextRepository(md),
+            dispatchers = testDispatchers(testScheduler),
+            limits = Limits.DEFAULT,
+            charsetDetector = HeuristicCharsetDetector()
+        )
+        advanceUntilIdle()
+        mdVm.startEdit()
+        assertFalse((mdVm.uiState.value as TextViewerUiState.Editing).isFormattable)
+        mdVm.cancelEdit()
+        advanceUntilIdle()
+
+        val ready = mdVm.uiState.value as TextViewerUiState.Ready
+        assertTrue(ready.isSpecialModeActive)
+        assertEquals(md, ready.previewContent)
+
+        val py = "def foo():\n    return 1\n"
+        val pyVm = TextViewerViewModel(
+            uri = null,
+            initialText = py,
+            initialTitle = "app.py",
+            fileRepository = FakeTextRepository(py),
+            dispatchers = testDispatchers(testScheduler),
+            limits = Limits.DEFAULT,
+            charsetDetector = HeuristicCharsetDetector()
+        )
+        advanceUntilIdle()
+        pyVm.startEdit()
+        pyVm.minifyEdit()
+        advanceUntilIdle()
+        assertEquals(py, (pyVm.uiState.value as TextViewerUiState.Editing).text)
+    }
 }
